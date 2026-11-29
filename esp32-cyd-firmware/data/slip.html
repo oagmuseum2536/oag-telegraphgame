@@ -91,10 +91,25 @@
       ctx.strokeStyle = '#6f5228'; ctx.lineWidth = 4; ctx.strokeRect(20, 20, 920, 540);
       ctx.strokeStyle = 'rgba(65,46,20,0.55)'; ctx.lineWidth = 1.5; ctx.strokeRect(28, 28, 904, 524);
 
+      const fillCentered = (txt, cx, y, maxW) => {
+        ctx.textAlign = 'left';
+        const w = ctx.measureText(txt).width;
+        if (maxW && w > maxW) {
+          ctx.save(); ctx.translate(cx, y); ctx.scale(maxW / w, 1);
+          ctx.fillText(txt, -w / 2, 0); ctx.restore();
+        } else {
+          ctx.fillText(txt, cx - w / 2, y);
+        }
+      };
+      const fillRight = (txt, rx, y) => {
+        ctx.textAlign = 'left';
+        ctx.fillText(txt, rx - ctx.measureText(txt).width, y);
+      };
+
       ctx.fillStyle = '#231a10'; ctx.font = `bold 34px ${FONT}`; ctx.textAlign = 'left';
       ctx.fillText('พิพิธภัณฑ์อัยการไทย • กรมอัยการ', 52, 80);
-      ctx.font = `bold 26px ${FONT}`; ctx.fillStyle = '#2e2214'; ctx.textAlign = 'right';
-      ctx.fillText(data.serial, 908, 80);
+      ctx.font = `bold 26px ${FONT}`; ctx.fillStyle = '#2e2214';
+      fillRight(data.serial, 908, 80);
 
       ctx.strokeStyle = '#3b2c19'; ctx.lineWidth = 2.2;
       ctx.beginPath(); ctx.moveTo(50, 98); ctx.lineTo(910, 98); ctx.stroke();
@@ -111,11 +126,11 @@
       ctx.strokeStyle = 'rgba(59,44,25,0.22)'; ctx.lineWidth = 1;
       for (const ry of [265, 345, 425]) { ctx.beginPath(); ctx.moveTo(56, ry); ctx.lineTo(904, ry); ctx.stroke(); }
 
-      ctx.fillStyle = '#1e160d'; ctx.textAlign = 'center'; ctx.font = `bold 64px ${FONT}`;
-      ctx.fillText(data.message, 480, 326);
+      ctx.fillStyle = '#1e160d'; ctx.font = `bold 64px ${FONT}`;
+      fillCentered(data.message, 480, 326, 830);
 
       ctx.font = '20px ui-monospace, Consolas, monospace'; ctx.fillStyle = '#473620';
-      ctx.fillText(data.morse.slice(0, 48), 480, 424);
+      fillCentered(data.morse.slice(0, 48), 480, 424, 830);
 
       ctx.textAlign = 'left'; ctx.font = `bold 22px ${FONT}`; ctx.fillStyle = '#332515';
       ctx.fillText('ใบโทรเลขที่ระลึก • พิพิธภัณฑ์อัยการไทย', 52, 526);
@@ -123,16 +138,16 @@
       // ลายเซ็นหมึกดำ SOV_300 ขนาดใหญ่ (90px)
       const signX = 615;
       ctx.save(); ctx.translate(signX, 488); ctx.rotate(-0.08);
-      ctx.fillStyle = '#110f0d'; ctx.textAlign = 'center';
+      ctx.fillStyle = '#110f0d';
       ctx.font = '90px "SOV_300", "pspimpdeedIISM", cursive';
-      ctx.fillText(data.sender || 'อัยการ', 0, 0, 250);
+      fillCentered(data.sender || 'อัยการ', 0, 0, 240);
       ctx.restore();
 
       ctx.save(); ctx.setLineDash([4,4]); ctx.strokeStyle = 'rgba(43,33,20,0.55)'; ctx.lineWidth = 1.2;
       ctx.beginPath(); ctx.moveTo(signX - 122, 506); ctx.lineTo(signX + 122, 506); ctx.stroke();
       ctx.restore();
-      ctx.fillStyle = '#231a10'; ctx.textAlign = 'center'; ctx.font = `bold 21px ${FONT}`;
-      ctx.fillText('เจ้าหน้าที่รับส่งโทรเลข', signX, 532);
+      ctx.fillStyle = '#231a10'; ctx.font = `bold 21px ${FONT}`;
+      fillCentered('เจ้าหน้าที่รับส่งโทรเลข', signX, 532);
 
       // ตราประทับวงกลมสีแดง
       ctx.save(); ctx.translate(838, 474); ctx.rotate(-0.18);
@@ -142,10 +157,10 @@
       ctx.beginPath(); ctx.arc(0, 0, 63, 0, Math.PI * 2); ctx.stroke();
       ctx.beginPath(); ctx.moveTo(-57, -15); ctx.lineTo(57, -15); ctx.stroke();
       ctx.beginPath(); ctx.moveTo(-57, 17); ctx.lineTo(57, 17); ctx.stroke();
-      ctx.fillStyle = 'rgba(143,29,29,0.9)'; ctx.textAlign = 'center';
-      ctx.font = `bold 15px ${FONT}`; ctx.fillText('พิพิธภัณฑ์อัยการไทย', 0, -28);
-      ctx.font = `bold 22px ${FONT}`; ctx.fillText(data.rsText, 0, 8);
-      ctx.font = `bold 20px ${FONT}`; ctx.fillText('ส่งแล้ว', 0, 41);
+      ctx.fillStyle = 'rgba(143,29,29,0.9)';
+      ctx.font = `bold 15px ${FONT}`; fillCentered('พิพิธภัณฑ์อัยการไทย', 0, -28, 114);
+      ctx.font = `bold 22px ${FONT}`; fillCentered(data.rsText, 0, 8, 114);
+      ctx.font = `bold 20px ${FONT}`; fillCentered('ส่งแล้ว', 0, 41, 100);
       ctx.restore();
 
       return c;

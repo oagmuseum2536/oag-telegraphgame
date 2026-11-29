@@ -1121,6 +1121,26 @@
       ctx.lineWidth = 1.5;
       ctx.strokeRect(28, 28, c.width - 56, c.height - 56);
 
+      // iOS Safari WebKit fix: always use textAlign='left' + measureText() for center/right alignment
+      const fillCentered = (txt, cx, y, maxW) => {
+        ctx.textAlign = 'left';
+        const w = ctx.measureText(txt).width;
+        if (maxW && w > maxW) {
+          ctx.save();
+          ctx.translate(cx, y);
+          ctx.scale(maxW / w, 1);
+          ctx.fillText(txt, -w / 2, 0);
+          ctx.restore();
+        } else {
+          ctx.fillText(txt, cx - w / 2, y);
+        }
+      };
+      const fillRight = (txt, rx, y) => {
+        ctx.textAlign = 'left';
+        const w = ctx.measureText(txt).width;
+        ctx.fillText(txt, rx - w, y);
+      };
+
       // Header: พิพิธภัณฑ์อัยการไทย • กรมอัยการ  |  เลขที่ xxxx/xxxx
       ctx.fillStyle = '#231a10';
       ctx.font = `bold 34px ${FONT}`;
@@ -1129,8 +1149,7 @@
 
       ctx.font = `bold 26px ${FONT}`;
       ctx.fillStyle = '#2e2214';
-      ctx.textAlign = 'right';
-      ctx.fillText(data.serial, c.width - 52, 78);
+      fillRight(data.serial, c.width - 52, 78);
 
       ctx.strokeStyle = '#2b2114';
       ctx.lineWidth = 2.5;
@@ -1169,14 +1188,13 @@
 
       // Main Message
       ctx.fillStyle = '#1e160d';
-      ctx.textAlign = 'center';
       ctx.font = `bold 64px ${FONT}`;
-      ctx.fillText(data.message, c.width / 2, 326);
+      fillCentered(data.message, c.width / 2, 326, c.width - 130);
 
       // Morse Code line
       ctx.font = '20px ui-monospace, Consolas, monospace';
       ctx.fillStyle = '#473620';
-      ctx.fillText(data.morse.slice(0, 48), c.width / 2, 424);
+      fillCentered(data.morse.slice(0, 48), c.width / 2, 424, c.width - 130);
 
       // Bottom-left footer: ใบโทรเลขที่ระลึก • พิพิธภัณฑ์อัยการไทย
       ctx.textAlign = 'left';
@@ -1190,9 +1208,8 @@
       ctx.translate(signCenterX, c.height - 92);
       ctx.rotate(-0.08);
       ctx.fillStyle = '#110f0d'; // หมึกดำ
-      ctx.textAlign = 'center';
       ctx.font = '90px "SOV_300", "pspimpdeedIISM", cursive';
-      ctx.fillText(data.sender || 'อัยการ', 0, 0, 250);
+      fillCentered(data.sender || 'อัยการ', 0, 0, 240);
       ctx.restore();
 
       // Signature dotted line
@@ -1207,9 +1224,8 @@
       ctx.restore();
 
       ctx.fillStyle = '#231a10';
-      ctx.textAlign = 'center';
       ctx.font = `bold 21px ${FONT}`;
-      ctx.fillText('เจ้าหน้าที่รับส่งโทรเลข', signCenterX, c.height - 48);
+      fillCentered('เจ้าหน้าที่รับส่งโทรเลข', signCenterX, c.height - 48);
 
       // OFFICIAL CIRCULAR POSTMARK STAMP (BOTTOM-RIGHT CORNER)
       ctx.save();
@@ -1227,15 +1243,14 @@
       ctx.beginPath(); ctx.moveTo(-57, 17); ctx.lineTo(57, 17); ctx.stroke();
 
       ctx.fillStyle = 'rgba(143, 29, 29, 0.9)';
-      ctx.textAlign = 'center';
       ctx.font = `bold 15px ${FONT}`;
-      ctx.fillText('พิพิธภัณฑ์อัยการไทย', 0, -26);
+      fillCentered('พิพิธภัณฑ์อัยการไทย', 0, -26, 114);
 
       ctx.font = `bold 24px ${FONT}`;
-      ctx.fillText(data.rsText, 0, 8);
+      fillCentered(data.rsText, 0, 8, 114);
 
       ctx.font = `bold 20px ${FONT}`;
-      ctx.fillText('ส่งแล้ว', 0, 41);
+      fillCentered('ส่งแล้ว', 0, 41, 100);
       ctx.restore();
 
       return c;
