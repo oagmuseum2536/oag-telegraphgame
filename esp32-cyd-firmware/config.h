@@ -34,10 +34,9 @@
 #define DAYLIGHT_OFFSET_SEC      0
 
 // ---------------- 2. URL สำหรับ QR CODE โหลดใบโทรเลข PNG ----------------
-// ชี้ไปยัง GitHub Pages (หรือเว็บของพิพิธภัณฑ์) ที่มีไฟล์ web-simulator-320x240/index.html + ฟอนต์
-// ตัวอย่าง: "https://yourname.github.io/oag-telegraph/web-simulator-320x240/"
+// ชี้ไปยัง GitHub Pages ที่มีไฟล์ web-simulator-320x240/index.html + ฟอนต์
 #ifndef QR_BASE_URL
-  #define QR_BASE_URL      "https://YOUR_GITHUB_USER.github.io/oag-telegraph/web-simulator-320x240/"
+  #define QR_BASE_URL      "https://oagmuseum2536.github.io/oag-telegraphgame/web-simulator-320x240/"
 #endif
 
 // ---------------- 3. BACKUP WEBHOOK (ไม่บังคับ) ----------------
