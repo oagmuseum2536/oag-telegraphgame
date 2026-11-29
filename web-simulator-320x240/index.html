@@ -551,7 +551,7 @@
 
     .officer-sign-sov {
       font-family: "SOV_300", "pspimpdeedIISM", cursive;
-      font-size: 28px;
+      font-size: 23px;
       line-height: 0.9;
       color: #110f0d;
       transform: rotate(-5deg);
@@ -1202,14 +1202,17 @@
       ctx.fillStyle = '#332515';
       ctx.fillText('ใบโทรเลขที่ระลึก • พิพิธภัณฑ์อัยการไทย', 52, 526);
 
-      // OFFICER SIGNATURE (LEFT OF STAMP) — SOV_300 BLACK INK FROM ผู้ส่ง
+      // OFFICER SIGNATURE (LEFT OF STAMP) — SOV_300 BLACK INK (เวียนชื่อเจ้าหน้าที่ 4 คน)
+      const OFFICERS = ['พงศธร', 'สุชาดา', 'ชลธิชา', 'ณัฐนิช'];
+      const offIdx = Number.isFinite(data.officerIdx) ? ((data.officerIdx % 4) + 4) % 4 : 0;
+      const officerSign = data.officerName || OFFICERS[offIdx];
       const signCenterX = c.width - 345;
       ctx.save();
       ctx.translate(signCenterX, c.height - 92);
       ctx.rotate(-0.08);
       ctx.fillStyle = '#110f0d'; // หมึกดำ
-      ctx.font = '90px "SOV_300", "pspimpdeedIISM", cursive';
-      fillCentered(data.sender || 'อัยการ', 0, 0, 240);
+      ctx.font = '74px "SOV_300", "pspimpdeedIISM", cursive';
+      fillCentered(officerSign, 0, 0, 230);
       ctx.restore();
 
       // Signature dotted line
@@ -1276,6 +1279,10 @@
         .map(c => c.replace(/\./g, '•').replace(/-/g, '—'))
         .join(' ');
 
+      const officerIdx = params.has('off')
+        ? parseInt(params.get('off') || '0', 10)
+        : (seqNum > 0 ? (seqNum - 1) % 4 : 0);
+
       const slipData = {
         serial: params.get('no') || computedSerial,
         sender: params.get('from') || params.get('f') || 'ไม่ระบุ',
@@ -1285,7 +1292,7 @@
         dateStr: params.get('date') || era.dateStr,
         fullTime: params.get('time') || era.fullTime,
         rsText: params.get('rs') || era.rsText,
-        officerIdx: parseInt(params.get('off') || '0', 10)
+        officerIdx
       };
 
       (async () => {
@@ -1293,7 +1300,7 @@
           try {
             await Promise.all([
               document.fonts.load('bold 34px "pspimpdeedIISM"'),
-              document.fonts.load('90px "SOV_300"')
+              document.fonts.load('74px "SOV_300"')
             ]);
             await document.fonts.ready;
           } catch (_) {}
@@ -1562,6 +1569,11 @@
       const senderVal = fields.sender || 'ไม่ระบุ';
       const sig = buildSignatureFromSender(senderVal);
 
+      const seqNow = parseInt(localStorage.getItem('oag_telegraph_seq') || '1', 10);
+      const OFFICERS = ['พงศธร', 'สุชาดา', 'ชลธิชา', 'ณัฐนิช'];
+      const officerIdx = (Math.max(1, seqNow) - 1) % 4;
+      const officerName = OFFICERS[officerIdx];
+
       lastSlipData = {
         serial,
         sender: senderVal,
@@ -1570,7 +1582,9 @@
         morse: morseStr,
         dateStr: era.dateStr,
         fullTime: era.fullTime,
-        rsText: era.rsText
+        rsText: era.rsText,
+        officerIdx,
+        officerName
       };
 
       document.getElementById('slipNo').textContent = serial;
@@ -1580,7 +1594,7 @@
       document.getElementById('rMessage').textContent = lastSlipData.message;
       document.getElementById('rMorse').textContent = morseStr;
       document.getElementById('rStampRs').textContent = era.rsText;
-      document.getElementById('rSignText').textContent = senderVal;
+      document.getElementById('rSignText').textContent = officerName;
       document.getElementById('replayBadge').textContent = '';
 
       showScreen('s3');

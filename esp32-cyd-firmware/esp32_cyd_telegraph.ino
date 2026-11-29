@@ -930,11 +930,13 @@ void drawSlipScreen(bool createNewRecord, bool autoReplay) {
   tft.drawString(lastSlip.message, 160, 104);
   tft.drawFastHLine(12, 126, 296, COL_PAPER_EDGE);
 
-  // ลายเซ็นหมึกดำ SOV_300 ขนาดใหญ่
+  // ลายเซ็นหมึกดำ SOV_300 เวียนชื่อเจ้าหน้าที่รับส่งโทรเลข 4 คน ตามเลขที่ใบ
+  static const char* OFFICERS[4] = { "พงศธร", "สุชาดา", "ชลธิชา", "ณัฐนิช" };
+  const char* officerName = OFFICERS[(lastSlip.seqNum > 0 ? (lastSlip.seqNum - 1) : 0) % 4];
   selectFont(FONT_SIGN);
   tft.setTextDatum(MC_DATUM);
   tft.setTextColor(0x0841, COL_PAPER);
-  tft.drawString(lastSlip.sender, 178, 158);
+  tft.drawString(officerName, 178, 158);
   tft.drawFastHLine(126, 178, 104, COL_PAPER_EDGE);
 
   selectFont(FONT_SLIP);
