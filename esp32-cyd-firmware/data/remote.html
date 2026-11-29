@@ -302,8 +302,8 @@
         if (osc) return;
         osc = audioCtx.createOscillator();
         gain = audioCtx.createGain();
-        osc.type = 'sine'; osc.frequency.value = 680;
-        gain.gain.value = 0.28;
+        osc.type = 'triangle'; osc.frequency.value = 720;
+        gain.gain.value = 0.95;
         osc.connect(gain); gain.connect(audioCtx.destination);
         osc.start();
       } catch (_) {}
