@@ -544,17 +544,25 @@ void startMorseTone() { tone(PIN_SPEAKER, TONE_FREQ_HZ); }
 void stopMorseTone()  { noTone(PIN_SPEAKER); }
 void playErrorTone()  { tone(PIN_SPEAKER, 170, 140); }
 
+void delayWithWeb(unsigned long ms) {
+  unsigned long t0 = millis();
+  while (millis() - t0 < ms) {
+    webServer.handleClient();
+    delay(2);
+  }
+}
+
 void replayAllMorse() {
-  delay(250);
+  delayWithWeb(250);
   for (int i = 0; i < stepCount; i++) {
     String code = steps[i].code;
     for (size_t j = 0; j < code.length(); j++) {
       tone(PIN_SPEAKER, TONE_FREQ_HZ);
-      delay(code[j] == '.' ? 90 : 250);
+      delayWithWeb(code[j] == '.' ? 90 : 250);
       noTone(PIN_SPEAKER);
-      delay(75);
+      delayWithWeb(75);
     }
-    delay(170);
+    delayWithWeb(170);
   }
 }
 

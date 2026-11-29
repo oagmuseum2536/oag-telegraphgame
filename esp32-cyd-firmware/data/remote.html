@@ -234,6 +234,7 @@
         if (audioCtx.state === 'suspended') audioCtx.resume();
       } catch (_) {}
     }
+    document.addEventListener('pointerdown', unlockAudio, { passive: true });
 
     btnSound.onclick = () => {
       remoteSoundOn = !remoteSoundOn;
@@ -357,7 +358,7 @@
         }
       } catch (_) {}
     }
-    setInterval(pollStatus, 1500);
+    setInterval(pollStatus, 800);
     pollStatus();
   </script>
 </body>
