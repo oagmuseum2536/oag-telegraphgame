@@ -446,7 +446,7 @@ void loadWiFiConfig() {
     savedWifiSsid = String(WIFI_SSID);
     savedWifiPass = String(WIFI_PASSWORD);
   }
-  if (savedQrBaseUrl.length() == 0) {
+  if (savedQrBaseUrl.length() < 8 || savedQrBaseUrl.indexOf("YOUR_GITHUB_USER") >= 0) {
     savedQrBaseUrl = String(QR_BASE_URL);
   }
 }
