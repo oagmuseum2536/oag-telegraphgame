@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+  <title>พิพิธภัณฑ์อัยการไทย • พิมพ์โทรเลข</title>
+  <style>
+    :root { --bg:#0d1016; --card:#161b26; --gold:#d4af37; --txt:#f3f4f6; --muted:#9ca3af; }
+    * { box-sizing:border-box; }
+    body {
+      margin:0; min-height:100vh; background:var(--bg); color:var(--txt);
+      font-family: system-ui, -apple-system, "Segoe UI", Tahoma, sans-serif;
+      display:flex; justify-content:center; padding:16px;
+    }
+    .wrap { width:100%; max-width:460px; display:flex; flex-direction:column; gap:14px; }
+    .hdr {
+      text-align:center; padding:14px; border-radius:14px;
+      background:linear-gradient(145deg, #1a2030, #11151f);
+      border:1px solid rgba(212,175,55,.4);
+    }
+    .hdr h1 { margin:0; font-size:18px; color:var(--gold); }
+    .hdr p { margin:4px 0 0; font-size:12px; color:var(--muted); }
+    .card {
+      background:var(--card); border:1px solid rgba(255,255,255,.1);
+      border-radius:14px; padding:16px; display:flex; flex-direction:column; gap:12px;
+    }
+    label { display:block; font-size:13px; font-weight:700; color:var(--gold); margin-bottom:5px; }
+    input {
+      width:100%; padding:11px 12px; border-radius:10px; font-size:16px;
+      background:#0e121b; color:#fff; border:1px solid rgba(255,255,255,.18);
+      outline:none;
+    }
+    input:focus { border-color:var(--gold); }
+    .chips { display:flex; flex-wrap:wrap; gap:6px; margin-top:4px; }
+    .chip {
+      background:#222938; color:#e5e7eb; border:1px solid rgba(212,175,55,.45);
+      border-radius:999px; padding:6px 12px; font-size:13px; cursor:pointer;
+    }
+    .chip.active, .chip:active { background:var(--gold); color:#111; font-weight:700; }
+    .btn-main {
+      width:100%; padding:14px; border:none; border-radius:12px; font-size:16px;
+      font-weight:800; cursor:pointer; color:#111;
+      background:linear-gradient(135deg, #ecc962, #b88b1e);
+    }
+    .btn-row { display:grid; grid-template-columns:1fr 1fr 1fr; gap:8px; }
+    .btn-sub {
+      padding:10px 6px; border-radius:10px; border:1px solid rgba(255,255,255,.16);
+      background:#1f2636; color:#f3f4f6; font-size:13px; font-weight:700; cursor:pointer;
+    }
+    .status {
+      text-align:center; font-size:13px; padding:10px; border-radius:10px;
+      background:#111622; color:#cbd5e1; border:1px solid rgba(255,255,255,.08);
+    }
+    .status.ok { border-color:#22c55e; color:#86efac; }
+    .status.err { border-color:#ef4444; color:#fca5a5; }
+    .qr-link {
+      display:none; text-align:center; padding:12px; border-radius:12px;
+      background:rgba(212,175,55,.14); border:1px solid var(--gold);
+      color:var(--gold); text-decoration:none; font-weight:700; font-size:14px;
+    }
+    .key-card {
+      background:var(--card); border:1px solid rgba(212,175,55,.35);
+      border-radius:14px; padding:14px; display:none; flex-direction:column;
+      align-items:center; gap:10px; text-align:center;
+    }
+    .key-card.open { display:flex; }
+    .footer-links { display:flex; justify-content:center; gap:16px; margin-top:4px; }
+    .link-btn {
+      background:none; border:none; color:#9ca3af; font-size:13px;
+      cursor:pointer; text-decoration:none; padding:4px 0; font-family:inherit;
+    }
+    .morse-btn {
+      width:116px; height:116px; border-radius:50%; border:4px solid #7f1d1d;
+      background:radial-gradient(circle at 35% 30%, #f87171, #dc2626 55%, #991b1b 100%);
+      color:#fff; font-weight:800; font-size:15px; cursor:pointer;
+      box-shadow:0 7px 0 #7f1d1d, 0 12px 24px rgba(0,0,0,.55);
+      touch-action:none; user-select:none; -webkit-user-select:none;
+    }
+    .morse-btn.pressed { transform:translateY(5px); box-shadow:0 2px 0 #7f1d1d; }
+    .key-hint { font-size:12px; color:var(--muted); }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="hdr">
+      <h1>ระบบโทรเลขกรมอัยการ</h1>
+      <p>พิพิธภัณฑ์อัยการไทย • กรมอัยการ</p>
+    </div>
+
+    <div class="card">
+      <div>
+        <label for="sender">ชื่อผู้ส่ง (จะใช้เป็นลายเซ็นหมึกดำบนใบโทรเลข)</label>
+        <input id="sender" maxlength="18" placeholder="พิมพ์ชื่อผู้ส่ง..." />
+      </div>
+      <div>
+        <label for="receiver">ชื่อผู้รับ</label>
+        <input id="receiver" maxlength="18" placeholder="พิมพ์ชื่อผู้รับ..." />
+      </div>
+      <div>
+        <label for="message">ข้อความโทรเลข</label>
+        <input id="message" maxlength="18" placeholder="พิมพ์ข้อความ หรือแตะคำแนะนำด้านล่าง..." />
+        <div id="chips" class="chips"></div>
+      </div>
+      <button id="btnSend" class="btn-main">ส่งไปที่เครื่องเคาะโทรเลข</button>
+    </div>
+
+    <div id="keyCard" class="key-card">
+      <button id="morseBtn" class="morse-btn" type="button">กดเคาะ<br/>มอร์ส</button>
+      <div id="keyHint" class="key-hint">กดสั้น (&lt;210ms) = จุด (•) | กดค้าง = ขีด (—)</div>
+    </div>
+
+    <div class="btn-row">
+      <button class="btn-sub" onclick="doAct('replay')">ทวนเสียง</button>
+      <button class="btn-sub" onclick="doAct('qr')">เปิด QR</button>
+      <button class="btn-sub" onclick="doAct('new')">ฉบับใหม่</button>
+    </div>
+
+    <div id="statusBox" class="status">พร้อมเชื่อมต่อเครื่องเคาะโทรเลข</div>
+    <a id="qrLink" class="qr-link" target="_blank">💾 เปิดใบโทรเลข PNG เพื่อดาวน์โหลด</a>
+    <div class="footer-links">
+      <button id="btnToggleKey" class="link-btn" type="button">แสดงปุ่มเคาะสำรอง</button>
+      <a href="/wifi" class="link-btn">ตั้งค่า Wi-Fi</a>
+    </div>
+  </div>
+
+  <script>
+    const SUGGEST = ['สวัสดีปีใหม่', 'คิดถึง', 'สวัสดี', 'โชคดี', 'รักนะ', 'สบายดี'];
+    const elSender = document.getElementById('sender');
+    const elReceiver = document.getElementById('receiver');
+    const elMsg = document.getElementById('message');
+    const elChips = document.getElementById('chips');
+    const elStatus = document.getElementById('statusBox');
+    const elQrLink = document.getElementById('qrLink');
+
+    let draftTimer = null;
+    function syncDraftToBoard() {
+      clearTimeout(draftTimer);
+      draftTimer = setTimeout(async () => {
+        try {
+          const body = new URLSearchParams({
+            sender: elSender.value.trim(),
+            receiver: elReceiver.value.trim(),
+            message: elMsg.value.trim()
+          });
+          await fetch('/api/draft', { method:'POST', body });
+        } catch (_) {}
+      }, 220);
+    }
+
+    function renderChips() {
+      elChips.innerHTML = '';
+      SUGGEST.forEach(txt => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'chip' + (elMsg.value.trim() === txt ? ' active' : '');
+        b.textContent = txt;
+        b.onclick = () => { elMsg.value = txt; renderChips(); syncDraftToBoard(); };
+        elChips.appendChild(b);
+      });
+    }
+    elSender.oninput = syncDraftToBoard;
+    elReceiver.oninput = syncDraftToBoard;
+    elMsg.oninput = () => { renderChips(); syncDraftToBoard(); };
+    renderChips();
+
+    function setStatus(msg, cls = '') {
+      elStatus.className = 'status ' + cls;
+      elStatus.textContent = msg;
+    }
+
+    document.getElementById('btnSend').onclick = async () => {
+      const m = elMsg.value.trim();
+      if (!m) { setStatus('กรุณาพิมพ์ข้อความ หรือเลือกคำแนะนำก่อนครับ', 'err'); elMsg.focus(); return; }
+      setStatus('กำลังส่งข้อความไปยังหน้าจอ ESP32...');
+      try {
+        const body = new URLSearchParams({
+          sender: elSender.value.trim(),
+          receiver: elReceiver.value.trim(),
+          message: m
+        });
+        const r = await fetch('/api/send', { method:'POST', body });
+        const d = await r.json();
+        if (d.ok) setStatus('ส่งขึ้นจอเรียบร้อย! กดเคาะปุ่มหัวเห็ด EB2F-11M ได้เลย', 'ok');
+        else setStatus(d.error || 'ส่งไม่สำเร็จ', 'err');
+      } catch (e) {
+        setStatus('เชื่อมต่อบอร์ดไม่ได้ กรุณาเช็ก Wi-Fi', 'err');
+      }
+    };
+
+    async function doAct(cmd) {
+      try {
+        await fetch('/api/action?cmd=' + cmd, { method:'POST' });
+        if (cmd === 'new') {
+          elSender.value = ''; elReceiver.value = ''; elMsg.value = '';
+          renderChips();
+          elQrLink.style.display = 'none';
+          setStatus('ล้างข้อมูลพร้อมสำหรับฉบับใหม่แล้ว', 'ok');
+        } else if (cmd === 'replay') {
+          setStatus('กำลังทวนเสียงรหัสมอร์สบนบอร์ด...', 'ok');
+        } else if (cmd === 'qr') {
+          setStatus('เปิดหน้า QR Code บนจอ ESP32 แล้ว', 'ok');
+        }
+      } catch (e) {
+        setStatus('ส่งคำสั่งไม่สำเร็จ', 'err');
+      }
+    }
+
+    // ซ่อน/เปิดปุ่มเคาะรหัสมอร์สสำรองบนมือถือ (ค่าเริ่มต้นซ่อน เพื่อให้คนเล่นเคาะปุ่มหัวเห็ดจริง)
+    const keyCard = document.getElementById('keyCard');
+    const btnToggleKey = document.getElementById('btnToggleKey');
+    btnToggleKey.onclick = () => {
+      const open = keyCard.classList.toggle('open');
+      btnToggleKey.textContent = open ? 'ซ่อนปุ่มเคาะสำรอง' : 'แสดงปุ่มเคาะสำรอง';
+    };
+
+    // ปุ่มเคาะรหัสมอร์สบนมือถือ + เสียง 680Hz
+    const morseBtn = document.getElementById('morseBtn');
+    const keyHint = document.getElementById('keyHint');
+    let audioCtx = null, osc = null, gain = null, keyT0 = 0, keyDown = false;
+
+    function startTone() {
+      try {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        if (osc) return;
+        osc = audioCtx.createOscillator();
+        gain = audioCtx.createGain();
+        osc.type = 'sine'; osc.frequency.value = 680;
+        gain.gain.value = 0.22;
+        osc.connect(gain); gain.connect(audioCtx.destination);
+        osc.start();
+      } catch (_) {}
+    }
+    function stopTone() {
+      try { if (osc) { osc.stop(); osc.disconnect(); osc = null; } } catch (_) {}
+    }
+
+    morseBtn.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      if (keyDown) return;
+      keyDown = true;
+      keyT0 = Date.now();
+      morseBtn.classList.add('pressed');
+      startTone();
+    });
+
+    async function releaseKey() {
+      if (!keyDown) return;
+      keyDown = false;
+      morseBtn.classList.remove('pressed');
+      stopTone();
+      const ms = Math.max(20, Date.now() - keyT0);
+      keyHint.textContent = (ms >= 210 ? 'ส่งขีด (—)' : 'ส่งจุด (•)') + ` (${ms} ms)`;
+      try {
+        await fetch('/api/key?ms=' + ms, { method:'POST' });
+        pollStatus();
+      } catch (_) {}
+    }
+    morseBtn.addEventListener('pointerup', releaseKey);
+    morseBtn.addEventListener('pointercancel', releaseKey);
+    morseBtn.addEventListener('pointerleave', releaseKey);
+
+    async function pollStatus() {
+      try {
+        const r = await fetch('/api/status');
+        const d = await r.json();
+        if (d.qrUrl && d.hasSlip) {
+          elQrLink.href = d.qrUrl;
+          elQrLink.style.display = 'block';
+        } else {
+          elQrLink.style.display = 'none';
+        }
+      } catch (_) {}
+    }
+    setInterval(pollStatus, 2500);
+  </script>
+</body>
+</html>

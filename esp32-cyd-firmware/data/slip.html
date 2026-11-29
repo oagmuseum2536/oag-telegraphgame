@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ใบโทรเลขที่ระลึก • พิพิธภัณฑ์อัยการไทย</title>
+  <style>
+    @font-face { font-family:"pspimpdeedIISM"; src:url("/pspimpdeedIISM.ttf") format("truetype"); font-display:swap; }
+    @font-face { font-family:"SOV_300"; src:url("/SOV_300.ttf") format("truetype"); font-display:swap; }
+    * { box-sizing:border-box; }
+    body {
+      margin:0; min-height:100vh; background:#14161b; color:#f3f4f6;
+      font-family:"pspimpdeedIISM", system-ui, sans-serif;
+      display:flex; flex-direction:column; align-items:center; justify-content:center;
+      padding:16px; gap:14px; text-align:center;
+    }
+    .card { width:100%; max-width:540px; display:flex; flex-direction:column; align-items:center; gap:14px; }
+    h2 { margin:0; color:#d4af37; font-size:20px; }
+    img { width:100%; border-radius:8px; box-shadow:0 18px 50px rgba(0,0,0,.65); background:#d4b588; }
+    .btn {
+      background:linear-gradient(135deg,#e5c158,#b88b1e); color:#111; border:none;
+      border-radius:12px; padding:12px 24px; font-size:16px; font-weight:800; cursor:pointer;
+    }
+    a.back { color:#9ca3af; font-size:13px; text-decoration:none; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h2>พิพิธภัณฑ์อัยการไทย • กรมอัยการ</h2>
+    <img id="slipImg" alt="ใบโทรเลขที่ระลึก" />
+    <button id="btnDl" class="btn">💾 บันทึกรูปใบโทรเลข (PNG)</button>
+    <a class="back" href="/">← กลับหน้าพิมพ์ข้อความ</a>
+  </div>
+  <script>
+    const THAI_DIGITS = ['๐','๑','๒','๓','๔','๕','๖','๗','๘','๙'];
+    const toThaiNum = (n) => String(n).replace(/\d/g, d => THAI_DIGITS[d]);
+    const THAI_DAYS = ['อาทิตย์','จันทร์','อังคาร','พุธ','พฤหัสบดี','ศุกร์','เสาร์'];
+    const THAI_MONTHS = ['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.'];
+    const THAI_ZODIAC = ['ชวด','ฉลู','ขาล','เถาะ','มะโรง','มะเส็ง','มะเมีย','มะแม','วอก','ระกา','จอ','กุน'];
+    const MORSE_MAP = {
+      'A':'.-','B':'-...','C':'-.-.','D':'-..','E':'.','F':'..-.','G':'--.','H':'....','I':'..','J':'.---',
+      'K':'-.-','L':'.-..','M':'--','N':'-.','O':'---','P':'.--.','Q':'--.-','R':'.-.','S':'...','T':'-',
+      'U':'..-','V':'...-','W':'.--','X':'-..-','Y':'-.--','Z':'--..',
+      '0':'-----','1':'.----','2':'..---','3':'...--','4':'....-','5':'.....','6':'-....','7':'--...','8':'---..','9':'----.',
+      'ก':'--.','ข':'-.-.','ฃ':'-.-.','ค':'-.-','ฅ':'-.-','ฆ':'-.-','ง':'-.-..','จ':'-..-.','ฉ':'----','ช':'-..-',
+      'ซ':'--..','ฌ':'-..-','ญ':'.---','ฎ':'-..','ฏ':'-.-.','ฐ':'-..-.','ฑ':'-..','ฒ':'-..','ณ':'-.','ด':'-..',
+      'ต':'-','ถ':'-.-..','ท':'-..-','ธ':'-..-','น':'-.','บ':'-...','ป':'.--.','ผ':'--.-','ฝ':'-.-.-','พ':'.--..',
+      'ฟ':'..-.','ภ':'.--..','ม':'--','ย':'-.--','ร':'.-.','ล':'.-..','ว':'.--','ศ':'...','ษ':'...','ส':'...',
+      'ห':'....','ฬ':'.-..','อ':'-...-','ฮ':'--.--',
+      'ะ':'.-...','ั':'.--.-','า':'.-','ำ':'...-.','ิ':'..-..','ี':'..','ึ':'..--.','ื':'..--','ุ':'..-.-','ู':'---.',
+      'เ':'.','แ':'.-.-','โ':'---','ใ':'.-..-','ไ':'.-..-','ฤ':'.-.--','ๆ':'-.-.-','็':'---..',
+      '่':'..-','้':'...-','๊':'--...','๋':'.-.-.','์':'--..-'
+    };
+
+    function getThaiEra(dateObj) {
+      const now = dateObj || new Date();
+      const h = now.getHours(), m = now.getMinutes();
+      const adYear = now.getFullYear(), rsYear = adYear - 1781;
+      const zodiac = THAI_ZODIAC[((adYear - 4) % 12 + 12) % 12];
+      const dateStr = `วัน${THAI_DAYS[now.getDay()]}ที่ ${toThaiNum(now.getDate())} ${THAI_MONTHS[now.getMonth()]} ร.ศ. ${toThaiNum(rsYear)} ปี${zodiac}`;
+      const minText = m === 0 ? '' : ` ${toThaiNum(m)} นาที`;
+      let timeText = '', yamText = '';
+      if (h === 6 && m === 0) timeText = 'ย่ำรุ่ง';
+      else if (h >= 6 && h <= 11) timeText = (h === 6 ? 'ย่ำรุ่ง' : `${toThaiNum(h - 6)} โมงเช้า`) + minText;
+      else if (h === 12) timeText = 'เที่ยงวัน' + minText;
+      else if (h >= 13 && h <= 17) timeText = `บ่าย ${toThaiNum(h - 12)} โมง` + minText;
+      else if (h === 18) { timeText = 'ย่ำค่ำ' + minText; yamText = 'ยาม ๑'; }
+      else if (h >= 19 && h <= 20) { timeText = `${toThaiNum(h - 18)} ทุ่ม` + minText; yamText = 'ยาม ๑'; }
+      else if (h >= 21 && h <= 23) { timeText = `${toThaiNum(h - 18)} ทุ่ม` + minText; yamText = 'ยาม ๒'; }
+      else if (h === 0 && m === 0) { timeText = 'เที่ยงคืน'; yamText = 'สองยาม'; }
+      else if (h >= 0 && h <= 2) { timeText = (h === 0 ? 'เที่ยงคืน' : `ตี ${toThaiNum(h)}`) + minText; yamText = 'ยาม ๓'; }
+      else { timeText = `ตี ${toThaiNum(h)}` + minText; yamText = (h === 3 && m === 0) ? 'สามยาม' : 'ยาม ๔'; }
+      return { rsYear, rsText: `ร.ศ. ${toThaiNum(rsYear)}`, dateStr, fullTime: yamText ? `${yamText} (${timeText})` : timeText };
+    }
+
+    function renderSlip(data) {
+      const c = document.createElement('canvas');
+      c.width = 960; c.height = 580;
+      const ctx = c.getContext('2d');
+      const FONT = '"pspimpdeedIISM", Tahoma, sans-serif';
+
+      const grad = ctx.createRadialGradient(480, 290, 80, 480, 290, 580);
+      grad.addColorStop(0, '#dfc799'); grad.addColorStop(0.62, '#ceb07b'); grad.addColorStop(1, '#ae874c');
+      ctx.fillStyle = grad; ctx.fillRect(0, 0, 960, 580);
+
+      for (let i = 0; i < 1600; i++) {
+        ctx.fillStyle = (i % 2 === 0) ? 'rgba(92,62,24,0.055)' : 'rgba(255,244,214,0.055)';
+        ctx.fillRect((i * 73) % 960, (i * 137) % 580, 2, 2);
+      }
+
+      ctx.strokeStyle = '#6f5228'; ctx.lineWidth = 4; ctx.strokeRect(20, 20, 920, 540);
+      ctx.strokeStyle = 'rgba(65,46,20,0.55)'; ctx.lineWidth = 1.5; ctx.strokeRect(28, 28, 904, 524);
+
+      ctx.fillStyle = '#231a10'; ctx.font = `bold 34px ${FONT}`; ctx.textAlign = 'left';
+      ctx.fillText('พิพิธภัณฑ์อัยการไทย • กรมอัยการ', 52, 80);
+      ctx.font = `bold 26px ${FONT}`; ctx.fillStyle = '#2e2214'; ctx.textAlign = 'right';
+      ctx.fillText(data.serial, 908, 80);
+
+      ctx.strokeStyle = '#3b2c19'; ctx.lineWidth = 2.2;
+      ctx.beginPath(); ctx.moveTo(50, 98); ctx.lineTo(910, 98); ctx.stroke();
+
+      ctx.textAlign = 'left'; ctx.font = `bold 21px ${FONT}`; ctx.fillStyle = '#332515';
+      ctx.fillText(`${data.dateStr}  |  เวลา ${data.fullTime}`, 52, 134);
+
+      ctx.fillStyle = 'rgba(43,33,20,0.08)'; ctx.fillRect(50, 152, 860, 48);
+      ctx.strokeStyle = 'rgba(43,33,20,0.35)'; ctx.lineWidth = 1.2; ctx.strokeRect(50, 152, 860, 48);
+      ctx.fillStyle = '#231a10'; ctx.font = `bold 24px ${FONT}`;
+      ctx.fillText(`ผู้ส่ง: ${data.sender}`, 68, 185);
+      ctx.fillText(`ผู้รับ: ${data.receiver}`, 492, 185);
+
+      ctx.strokeStyle = 'rgba(59,44,25,0.22)'; ctx.lineWidth = 1;
+      for (const ry of [265, 345, 425]) { ctx.beginPath(); ctx.moveTo(56, ry); ctx.lineTo(904, ry); ctx.stroke(); }
+
+      ctx.fillStyle = '#1e160d'; ctx.textAlign = 'center'; ctx.font = `bold 64px ${FONT}`;
+      ctx.fillText(data.message, 480, 326);
+
+      ctx.font = '20px ui-monospace, Consolas, monospace'; ctx.fillStyle = '#473620';
+      ctx.fillText(data.morse.slice(0, 48), 480, 424);
+
+      ctx.textAlign = 'left'; ctx.font = `bold 22px ${FONT}`; ctx.fillStyle = '#332515';
+      ctx.fillText('ใบโทรเลขที่ระลึก • พิพิธภัณฑ์อัยการไทย', 52, 526);
+
+      // ลายเซ็นหมึกดำ SOV_300 ขนาดใหญ่ (90px)
+      const signX = 615;
+      ctx.save(); ctx.translate(signX, 488); ctx.rotate(-0.08);
+      ctx.fillStyle = '#110f0d'; ctx.textAlign = 'center';
+      ctx.font = '90px "SOV_300", "pspimpdeedIISM", cursive';
+      ctx.fillText(data.sender || 'อัยการ', 0, 0, 250);
+      ctx.restore();
+
+      ctx.save(); ctx.setLineDash([4,4]); ctx.strokeStyle = 'rgba(43,33,20,0.55)'; ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.moveTo(signX - 122, 506); ctx.lineTo(signX + 122, 506); ctx.stroke();
+      ctx.restore();
+      ctx.fillStyle = '#231a10'; ctx.textAlign = 'center'; ctx.font = `bold 21px ${FONT}`;
+      ctx.fillText('เจ้าหน้าที่รับส่งโทรเลข', signX, 532);
+
+      // ตราประทับวงกลมสีแดง
+      ctx.save(); ctx.translate(838, 474); ctx.rotate(-0.18);
+      ctx.strokeStyle = 'rgba(143,29,29,0.85)'; ctx.lineWidth = 3.8;
+      ctx.beginPath(); ctx.arc(0, 0, 72, 0, Math.PI * 2); ctx.stroke();
+      ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.arc(0, 0, 63, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(-57, -15); ctx.lineTo(57, -15); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(-57, 17); ctx.lineTo(57, 17); ctx.stroke();
+      ctx.fillStyle = 'rgba(143,29,29,0.9)'; ctx.textAlign = 'center';
+      ctx.font = `bold 15px ${FONT}`; ctx.fillText('พิพิธภัณฑ์อัยการไทย', 0, -28);
+      ctx.font = `bold 22px ${FONT}`; ctx.fillText(data.rsText, 0, 8);
+      ctx.font = `bold 20px ${FONT}`; ctx.fillText('ส่งแล้ว', 0, 41);
+      ctx.restore();
+
+      return c;
+    }
+
+    (async () => {
+      const p = new URLSearchParams(window.location.search);
+      const ts = parseInt(p.get('ts') || '0', 10);
+      const era = getThaiEra(ts > 0 ? new Date(ts * 1000) : new Date());
+      const msg = p.get('m') || p.get('msg') || '';
+      const seq = parseInt(p.get('n') || '1', 10);
+      const serial = p.get('no') || `เลขที่ ${toThaiNum(String(seq).padStart(4,'0'))}/${toThaiNum(String(era.rsYear).padStart(4,'0'))}`;
+      const morse = p.get('morse') || Array.from(msg.trim()).map(ch => MORSE_MAP[ch.toUpperCase()]).filter(Boolean).map(c => c.replace(/\./g,'•').replace(/-/g,'—')).join(' ');
+      const data = {
+        serial,
+        sender: p.get('f') || p.get('from') || 'ไม่ระบุ',
+        receiver: p.get('t') || p.get('to') || 'ไม่ระบุ',
+        message: msg,
+        morse,
+        dateStr: p.get('date') || era.dateStr,
+        fullTime: p.get('time') || era.fullTime,
+        rsText: p.get('rs') || era.rsText
+      };
+      if (document.fonts) {
+        try {
+          await Promise.all([
+            document.fonts.load('bold 34px "pspimpdeedIISM"'),
+            document.fonts.load('90px "SOV_300"')
+          ]);
+          await document.fonts.ready;
+        } catch (_) {}
+      }
+      const url = renderSlip(data).toDataURL('image/png');
+      document.getElementById('slipImg').src = url;
+      document.getElementById('btnDl').onclick = () => {
+        const a = document.createElement('a');
+        a.download = `telegraph-oag-${Date.now()}.png`;
+        a.href = url; a.click();
+      };
+    })();
+  </script>
+</body>
+</html>

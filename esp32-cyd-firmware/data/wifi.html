@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+  <title>ตั้งค่า Wi-Fi • โทรเลขพิพิธภัณฑ์อัยการไทย</title>
+  <style>
+    :root { --bg:#0d1016; --card:#161b26; --gold:#d4af37; --txt:#f3f4f6; --muted:#9ca3af; }
+    * { box-sizing:border-box; }
+    body {
+      margin:0; min-height:100vh; background:var(--bg); color:var(--txt);
+      font-family: system-ui, -apple-system, "Segoe UI", Tahoma, sans-serif;
+      display:flex; justify-content:center; padding:16px;
+    }
+    .wrap { width:100%; max-width:460px; display:flex; flex-direction:column; gap:14px; }
+    .hdr {
+      text-align:center; padding:14px; border-radius:14px;
+      background:linear-gradient(145deg, #1a2030, #11151f);
+      border:1px solid rgba(212,175,55,.4);
+    }
+    .hdr h1 { margin:0; font-size:18px; color:var(--gold); }
+    .hdr p { margin:4px 0 0; font-size:12px; color:var(--muted); }
+    .card {
+      background:var(--card); border:1px solid rgba(255,255,255,.1);
+      border-radius:14px; padding:16px; display:flex; flex-direction:column; gap:12px;
+    }
+    label { display:block; font-size:13px; font-weight:700; color:var(--gold); margin-bottom:5px; }
+    input {
+      width:100%; padding:11px 12px; border-radius:10px; font-size:15px;
+      background:#0e121b; color:#fff; border:1px solid rgba(255,255,255,.18); outline:none;
+    }
+    input:focus { border-color:var(--gold); }
+    .btn-main {
+      width:100%; padding:13px; border:none; border-radius:12px; font-size:16px;
+      font-weight:800; cursor:pointer; color:#111;
+      background:linear-gradient(135deg, #ecc962, #b88b1e);
+    }
+    .btn-sub {
+      width:100%; padding:10px; border-radius:10px; border:1px solid rgba(212,175,55,.4);
+      background:#1f2636; color:var(--gold); font-size:14px; font-weight:700; cursor:pointer;
+    }
+    .net-list { display:flex; flex-direction:column; gap:6px; max-height:190px; overflow-y:auto; }
+    .net-item {
+      display:flex; justify-content:space-between; align-items:center;
+      padding:9px 12px; border-radius:9px; background:#0e121b;
+      border:1px solid rgba(255,255,255,.12); color:#fff; cursor:pointer; font-size:14px;
+    }
+    .net-item:hover, .net-item:active { border-color:var(--gold); background:#1c2333; }
+    .rssi { font-size:12px; color:var(--muted); }
+    .status {
+      text-align:center; font-size:13px; padding:10px; border-radius:10px;
+      background:#111622; color:#cbd5e1; border:1px solid rgba(255,255,255,.08);
+    }
+    .status.ok { border-color:#22c55e; color:#86efac; }
+    .status.err { border-color:#ef4444; color:#fca5a5; }
+    a.back { text-align:center; color:var(--muted); font-size:13px; text-decoration:none; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="hdr">
+      <h1>ตั้งค่าเชื่อมต่อ Wi-Fi (2.4GHz)</h1>
+      <p>พิพิธภัณฑ์อัยการไทย • กรมอัยการ</p>
+    </div>
+
+    <div class="card">
+      <button id="btnScan" class="btn-sub">🔍 สแกนหา Wi-Fi รอบๆ</button>
+      <div id="netList" class="net-list"></div>
+    </div>
+
+    <div class="card">
+      <div>
+        <label for="ssid">ชื่อ Wi-Fi (2.4GHz เท่านั้น)</label>
+        <input id="ssid" placeholder="แตะเลือกด้านบน หรือพิมพ์ชื่อ Wi-Fi..." />
+      </div>
+      <div>
+        <label for="pass">รหัสผ่าน Wi-Fi</label>
+        <input id="pass" type="password" placeholder="พิมพ์รหัสผ่าน Wi-Fi..." />
+      </div>
+      <div>
+        <label for="qrUrl">ลิงก์เว็บโหลดใบโทรเลข PNG (GitHub Pages - เว้นว่างได้)</label>
+        <input id="qrUrl" placeholder="https://..." />
+      </div>
+      <button id="btnSave" class="btn-main">บันทึกและเชื่อมต่อ Wi-Fi</button>
+    </div>
+
+    <div id="statusBox" class="status">กดสแกน หรือกรอกชื่อ Wi-Fi แล้วกดบันทึก</div>
+    <a class="back" href="/">← กลับหน้าพิมพ์ข้อความโทรเลข</a>
+  </div>
+
+  <script>
+    const elSsid = document.getElementById('ssid');
+    const elPass = document.getElementById('pass');
+    const elQr = document.getElementById('qrUrl');
+    const elList = document.getElementById('netList');
+    const elStatus = document.getElementById('statusBox');
+
+    function setStatus(msg, cls = '') {
+      elStatus.className = 'status ' + cls;
+      elStatus.textContent = msg;
+    }
+
+    async function loadCurrent() {
+      try {
+        const r = await fetch('/api/wifi');
+        const d = await r.json();
+        if (d.ssid) elSsid.value = d.ssid;
+        if (d.qrBase) elQr.value = d.qrBase;
+      } catch (_) {}
+    }
+
+    document.getElementById('btnScan').onclick = async () => {
+      setStatus('กำลังสแกนหาสัญญาณ Wi-Fi 2.4GHz...');
+      elList.innerHTML = '';
+      try {
+        const r = await fetch('/api/scan');
+        const nets = await r.json();
+        if (!nets.length) { setStatus('ไม่พบสัญญาณ Wi-Fi 2.4GHz', 'err'); return; }
+        nets.forEach(n => {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'net-item';
+          b.innerHTML = `<span>${n.ssid}</span><span class="rssi">${n.rssi} dBm</span>`;
+          b.onclick = () => { elSsid.value = n.ssid; elPass.focus(); };
+          elList.appendChild(b);
+        });
+        setStatus(`พบ Wi-Fi ${nets.length} เครือข่าย แตะเลือกได้เลย`, 'ok');
+      } catch (e) {
+        setStatus('สแกนไม่สำเร็จ ลองกดอีกครั้ง', 'err');
+      }
+    };
+
+    document.getElementById('btnSave').onclick = async () => {
+      const ssid = elSsid.value.trim();
+      if (!ssid) { setStatus('กรุณากรอกชื่อ Wi-Fi ก่อนครับ', 'err'); return; }
+      setStatus('กำลังบันทึกและเชื่อมต่อ Wi-Fi... ดูสถานะที่หน้าจอ ESP32');
+      try {
+        const body = new URLSearchParams({
+          ssid,
+          pass: elPass.value,
+          qrBase: elQr.value.trim()
+        });
+        const r = await fetch('/api/wifi', { method:'POST', body });
+        const d = await r.json();
+        if (d.ok) {
+          setStatus('บันทึกเรียบร้อย! บอร์ดกำลังรีสตาร์ตเพื่อเชื่อมต่อ ' + ssid, 'ok');
+        } else {
+          setStatus(d.error || 'บันทึกไม่สำเร็จ', 'err');
+        }
+      } catch (e) {
+        setStatus('ส่งคำสั่งแล้ว บอร์ดกำลังเชื่อมต่อ Wi-Fi ใหม่...', 'ok');
+      }
+    };
+
+    loadCurrent();
+  </script>
+</body>
+</html>

@@ -1,0 +1,13 @@
+# Wi-Fi & secret credentials (do not commit to Git)
+esp32-cyd-firmware/config.local.h
+
+# PlatformIO / Arduino build outputs
+.pio/
+.vscode/
+build/
+*.bin
+*.elf
+
+# OS / Editor files
+.DS_Store
+Thumbs.db

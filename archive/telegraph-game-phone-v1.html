@@ -1,0 +1,1772 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#050608" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <title>สถานีวิทยุโทรเลข • พิพิธภัณฑ์อัยการไทย</title>
+  <style>
+    :root {
+      --bg: #050608;
+      --panel: rgba(16, 19, 25, 0.88);
+      --panel-strong: rgba(12, 14, 19, 0.94);
+      --border: rgba(212, 175, 55, 0.22);
+      --border-soft: rgba(255, 255, 255, 0.1);
+      --text: #f3f4f6;
+      --muted: #9ca3af;
+      --gold: #d4af37;
+      --gold-bright: #f2d572;
+      --gold-glow: rgba(212, 175, 55, 0.42);
+      --crimson: #8b2635;
+      --green: #22c55e;
+      --red: #ef4444;
+      --paper: #f6f0e1;
+      --paper-edge: #e7dcc2;
+      --ink: #1e1914;
+      --ink-muted: #5a4e3f;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--text);
+      font-family: "Sarabun", "Noto Sans Thai", "Segoe UI", system-ui, -apple-system, sans-serif;
+    }
+
+    /* Animated floating letter wave background */
+    #bgCanvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 0;
+      pointer-events: none;
+    }
+
+    .app {
+      position: relative;
+      z-index: 1;
+      width: 100%;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: max(10px, env(safe-area-inset-top)) max(18px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left));
+      gap: 8px;
+    }
+
+    /* ================= TOP BAR ================= */
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-shrink: 0;
+      min-height: 32px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      min-width: 0;
+    }
+
+    .brand .dot-live {
+      width: 8px;
+      height: 8px;
+      flex-shrink: 0;
+      border-radius: 50%;
+      background: var(--green);
+      box-shadow: 0 0 10px var(--green);
+    }
+
+    .brand-title {
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      color: var(--gold-bright);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .brand-sub {
+      font-size: 11px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--muted);
+      white-space: nowrap;
+    }
+
+    .top-actions {
+      display: flex;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+
+    .pill-btn {
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid var(--border-soft);
+      color: var(--text);
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      white-space: nowrap;
+      transition: all 0.15s ease;
+    }
+
+    .pill-btn:hover { background: rgba(255, 255, 255, 0.13); }
+    .pill-btn:active { transform: scale(0.96); }
+    .pill-btn.active {
+      border-color: rgba(212, 175, 55, 0.65);
+      color: var(--gold-bright);
+      background: rgba(212, 175, 55, 0.12);
+    }
+
+    .primary-btn {
+      background: linear-gradient(135deg, #f0cf65 0%, #c89624 55%, #9d7112 100%);
+      color: #141006;
+      border: 1px solid rgba(255, 236, 168, 0.45);
+      border-radius: 14px;
+      padding: 13px 22px;
+      font-size: 15px;
+      font-weight: 800;
+      letter-spacing: 0.02em;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      box-shadow: 0 8px 24px var(--gold-glow);
+      transition: transform 0.1s ease, filter 0.15s ease;
+    }
+
+    .primary-btn:hover { filter: brightness(1.06); }
+    .primary-btn:active { transform: scale(0.97); }
+    .primary-btn:disabled { opacity: 0.35; cursor: not-allowed; box-shadow: none; }
+
+    /* ================= SCREENS ================= */
+    .screen {
+      display: none;
+      flex: 1;
+      min-height: 0;
+      width: 100%;
+      align-items: center;
+      justify-content: center;
+      animation: fadeIn 0.32s ease;
+    }
+
+    .screen.active { display: flex; }
+
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* ================= SCREEN 1: MESSAGE INPUT ================= */
+    .input-layout {
+      width: 100%;
+      max-width: 1120px;
+      height: 100%;
+      max-height: 460px;
+      display: grid;
+      grid-template-columns: 1.35fr 1fr;
+      gap: 16px;
+      align-items: stretch;
+    }
+
+    .glass-panel {
+      background: var(--panel);
+      backdrop-filter: blur(12px);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 20px 24px;
+      box-shadow: 0 18px 50px rgba(0, 0, 0, 0.65);
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+    }
+
+    .eyebrow {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--gold);
+      margin-bottom: 4px;
+    }
+
+    h1 {
+      margin: 0 0 4px;
+      font-size: clamp(20px, 3vw, 28px);
+      font-weight: 800;
+      letter-spacing: 0.01em;
+      color: #fff;
+    }
+
+    .subtitle {
+      margin: 0 0 14px;
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    .input-box-wrap {
+      position: relative;
+      width: 100%;
+    }
+
+    .msg-input {
+      width: 100%;
+      background: rgba(0, 0, 0, 0.65);
+      border: 1.5px solid rgba(212, 175, 55, 0.45);
+      border-radius: 14px;
+      padding: 13px 54px 13px 16px;
+      font-size: clamp(19px, 2.6vw, 25px);
+      font-weight: 600;
+      color: #fff;
+      text-align: left;
+      outline: none;
+      user-select: text;
+      transition: border-color 0.2s, box-shadow 0.2s;
+    }
+
+    .msg-input:focus {
+      border-color: var(--gold-bright);
+      box-shadow: 0 0 0 3px rgba(212, 175, 55, 0.18);
+    }
+
+    .char-counter {
+      position: absolute;
+      right: 14px;
+      top: 50%;
+      transform: translateY(-50%);
+      font-size: 11px;
+      font-family: ui-monospace, Consolas, monospace;
+      color: var(--muted);
+      pointer-events: none;
+    }
+
+    .morse-preview-box {
+      margin-top: 12px;
+      background: rgba(0, 0, 0, 0.45);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 10px;
+      padding: 8px 12px;
+      min-height: 38px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .morse-preview-label {
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: var(--muted);
+      flex-shrink: 0;
+    }
+
+    .morse-preview {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 14px;
+      color: var(--gold-bright);
+      letter-spacing: 0.14em;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .input-right {
+      justify-content: space-between;
+      gap: 14px;
+    }
+
+    .samples-heading {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--muted);
+      margin-bottom: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .samples {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .sample-chip {
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid var(--border-soft);
+      color: #e5e7eb;
+      padding: 7px 13px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .sample-chip:hover, .sample-chip.selected {
+      border-color: var(--gold);
+      background: rgba(212, 175, 55, 0.15);
+      color: var(--gold-bright);
+    }
+
+    .start-cta-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .start-cta-wrap .primary-btn {
+      width: 100%;
+      padding: 15px 20px;
+      font-size: 16px;
+    }
+
+    .hid-hint {
+      font-size: 11px;
+      color: var(--muted);
+      text-align: center;
+    }
+
+    /* ================= SCREEN 2: INTERACTIVE KEYING ================= */
+    .game-layout {
+      width: 100%;
+      height: 100%;
+      display: grid;
+      grid-template-columns: 1.95fr 1fr;
+      gap: 16px;
+      align-items: stretch;
+    }
+
+    .game-left {
+      background: var(--panel);
+      backdrop-filter: blur(10px);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 14px 18px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .game-status-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .progress-bar-wrap {
+      flex: 1;
+      height: 8px;
+      background: rgba(255, 255, 255, 0.09);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    .progress-bar-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, var(--gold), var(--green));
+      transition: width 0.2s ease;
+    }
+
+    .progress-text {
+      font-size: 12px;
+      font-family: ui-monospace, Consolas, monospace;
+      color: var(--gold-bright);
+      white-space: nowrap;
+    }
+
+    .track-stage {
+      position: relative;
+      width: 100%;
+      flex: 1;
+      min-height: 112px;
+      background: radial-gradient(circle at 50% 50%, rgba(212, 175, 55, 0.06), rgba(7, 8, 12, 0.92));
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 14px;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+    }
+
+    .track-pointer {
+      position: absolute;
+      left: 50%;
+      bottom: 6px;
+      transform: translateX(-50%);
+      color: var(--gold-bright);
+      font-size: 16px;
+      font-weight: bold;
+      z-index: 3;
+      text-shadow: 0 0 12px var(--gold-glow);
+    }
+
+    .track-center-line {
+      position: absolute;
+      left: 50%;
+      top: 0;
+      bottom: 0;
+      width: 2px;
+      background: linear-gradient(to bottom, transparent, rgba(212, 175, 55, 0.4), transparent);
+      z-index: 1;
+    }
+
+    .track-belt {
+      display: flex;
+      align-items: center;
+      gap: 24px;
+      position: absolute;
+      left: 50%;
+      transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+      z-index: 2;
+    }
+
+    .char-block {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      min-width: 78px;
+      padding: 8px 14px;
+      border-radius: 14px;
+      border: 1px solid transparent;
+      transition: all 0.2s ease;
+      opacity: 0.55;
+    }
+
+    .char-block.current {
+      background: rgba(212, 175, 55, 0.14);
+      border-color: rgba(212, 175, 55, 0.55);
+      transform: scale(1.08);
+      opacity: 1;
+      box-shadow: 0 0 24px rgba(212, 175, 55, 0.15);
+    }
+
+    .char-block.done { opacity: 0.85; }
+    .char-block.done .char-glyph { color: var(--green); }
+
+    .char-glyph {
+      font-size: clamp(26px, 4.2vh, 36px);
+      font-weight: 800;
+      line-height: 1.1;
+      margin-bottom: 8px;
+      color: #fff;
+    }
+
+    .morse-symbols {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      height: 18px;
+    }
+
+    .sym {
+      display: inline-block;
+      background: rgba(255, 255, 255, 0.26);
+      transition: all 0.15s ease;
+    }
+
+    .sym.dot { width: 11px; height: 11px; border-radius: 50%; }
+    .sym.dash { width: 28px; height: 10px; border-radius: 5px; }
+
+    .sym.active {
+      background: #fff;
+      box-shadow: 0 0 12px rgba(255, 255, 255, 0.95);
+      transform: scale(1.22);
+    }
+
+    .sym.hit {
+      background: var(--green);
+      box-shadow: 0 0 12px rgba(34, 197, 94, 0.85);
+    }
+
+    .sym.miss {
+      background: var(--red);
+      box-shadow: 0 0 12px rgba(239, 68, 68, 0.9);
+      animation: shake 0.25s ease;
+    }
+
+    @keyframes shake {
+      0%, 100% { transform: translateX(0); }
+      25% { transform: translateX(-4px); }
+      75% { transform: translateX(4px); }
+    }
+
+    .hint-meter-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      flex-wrap: wrap;
+    }
+
+    .hint-line {
+      font-size: 14px;
+      color: #d1d5db;
+    }
+
+    .hint-line strong { color: var(--gold-bright); }
+
+    .meter-box {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .meter-tag {
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    .meter-wrap {
+      width: 180px;
+      height: 10px;
+      background: rgba(255, 255, 255, 0.1);
+      border-radius: 999px;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .meter-fill {
+      height: 100%;
+      width: 0%;
+      background: var(--gold);
+      transition: background 0.08s;
+    }
+
+    .meter-threshold {
+      position: absolute;
+      left: 44%;
+      top: 0;
+      bottom: 0;
+      width: 2px;
+      background: rgba(255, 255, 255, 0.7);
+    }
+
+    .game-footer {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+
+    /* Right Panel: Dedicated Brass Telegraph Key Console */
+    .key-console {
+      background: radial-gradient(circle at 50% 45%, rgba(32, 28, 20, 0.92), rgba(10, 12, 16, 0.96));
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      box-shadow: 0 18px 50px rgba(0, 0, 0, 0.7);
+    }
+
+    .tx-lamp-row {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11px;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+
+    .tx-lamp {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .tx-lamp-bulb {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: #2b2416;
+      border: 1px solid rgba(212, 175, 55, 0.4);
+      transition: all 0.05s ease;
+    }
+
+    .tx-lamp-bulb.lit {
+      background: #ffd859;
+      box-shadow: 0 0 16px #ffd859, 0 0 30px rgba(212, 175, 55, 0.8);
+    }
+
+    .brass-key {
+      width: clamp(134px, 38vh, 186px);
+      height: clamp(134px, 38vh, 186px);
+      border-radius: 50%;
+      border: 5px solid #7d5f17;
+      background: radial-gradient(circle at 32% 28%, #fae596, #d4a332 55%, #7a5810 100%);
+      color: #1c1404;
+      font-size: 18px;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      box-shadow:
+        0 14px 34px rgba(0, 0, 0, 0.75),
+        0 0 0 10px rgba(212, 175, 55, 0.1),
+        inset 0 4px 8px rgba(255, 255, 255, 0.6);
+      transition: transform 0.04s ease, box-shadow 0.04s ease;
+      touch-action: none;
+    }
+
+    .brass-key.pressed {
+      transform: scale(0.93) translateY(4px);
+      box-shadow:
+        0 4px 14px rgba(0, 0, 0, 0.85),
+        0 0 40px rgba(212, 175, 55, 0.8),
+        inset 0 4px 12px rgba(0, 0, 0, 0.35);
+    }
+
+    .brass-key small {
+      font-size: 11px;
+      font-weight: 700;
+      opacity: 0.78;
+      margin-top: 4px;
+    }
+
+    .key-legend {
+      font-size: 11px;
+      color: var(--muted);
+      text-align: center;
+    }
+
+    /* ================= SCREEN 3: FULL-WIDTH VINTAGE TELEGRAPH SLIP ================= */
+    .result-layout {
+      width: 100%;
+      height: 100%;
+      display: grid;
+      grid-template-columns: 2.35fr 1fr;
+      gap: 16px;
+      align-items: stretch;
+    }
+
+    .telegraph-slip {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      background:
+        radial-gradient(circle at 18% 20%, rgba(255, 255, 255, 0.45), transparent 55%),
+        radial-gradient(circle at 85% 82%, rgba(190, 165, 118, 0.25), transparent 55%),
+        linear-gradient(180deg, var(--paper) 0%, #efe5cd 100%);
+      color: var(--ink);
+      border-radius: 10px;
+      padding: 16px 24px;
+      box-shadow: 0 22px 60px rgba(0, 0, 0, 0.8);
+      border: 2px solid #cbb994;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      overflow: hidden;
+      animation: slipReveal 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    /* Inner vintage official document frame */
+    .telegraph-slip::before {
+      content: "";
+      position: absolute;
+      inset: 7px;
+      border: 1.5px solid rgba(58, 46, 32, 0.38);
+      border-radius: 5px;
+      pointer-events: none;
+    }
+
+    @keyframes slipReveal {
+      from { opacity: 0; transform: translateY(22px) scale(0.97); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+
+    .slip-header {
+      position: relative;
+      z-index: 1;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+      border-bottom: 2px solid #2b2218;
+      padding-bottom: 8px;
+    }
+
+    .slip-org-th {
+      font-weight: 800;
+      font-size: clamp(14px, 2.2vw, 19px);
+      letter-spacing: 0.02em;
+      color: #1a140e;
+      line-height: 1.2;
+    }
+
+    .slip-org-en {
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--ink-muted);
+      margin-top: 2px;
+    }
+
+    .slip-serial-box {
+      text-align: right;
+      font-family: ui-monospace, Consolas, monospace;
+      flex-shrink: 0;
+    }
+
+    .slip-serial-no {
+      font-size: 14px;
+      font-weight: 800;
+      color: var(--crimson);
+      letter-spacing: 0.06em;
+    }
+
+    .slip-serial-sub {
+      font-size: 10px;
+      color: var(--ink-muted);
+      letter-spacing: 0.08em;
+    }
+
+    .slip-meta {
+      position: relative;
+      z-index: 1;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      font-size: 11px;
+      color: var(--ink-muted);
+      padding: 6px 0;
+      font-family: ui-monospace, Consolas, monospace;
+    }
+
+    .slip-meta span:nth-child(2) { text-align: center; }
+    .slip-meta span:nth-child(3) { text-align: right; color: #166534; font-weight: 700; }
+
+    .slip-message-zone {
+      position: relative;
+      z-index: 1;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      border-top: 1.5px dashed #b2a07e;
+      border-bottom: 1.5px dashed #b2a07e;
+      padding: 8px 16px;
+      margin: 4px 0;
+      min-height: 0;
+    }
+
+    .slip-message {
+      text-align: center;
+      font-size: clamp(26px, 5.2vh, 46px);
+      font-weight: 800;
+      color: #16110c;
+      line-height: 1.25;
+      word-break: break-word;
+      max-width: 84%;
+    }
+
+    .slip-morse-tape {
+      position: relative;
+      z-index: 1;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding-top: 6px;
+    }
+
+    .slip-morse {
+      font-family: ui-monospace, Consolas, monospace;
+      font-size: 13px;
+      color: #5c4f3d;
+      letter-spacing: 0.14em;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      flex: 1;
+      padding-right: 74px;
+    }
+
+    .postmark {
+      position: absolute;
+      right: 22px;
+      bottom: 14px;
+      width: 78px;
+      height: 78px;
+      border-radius: 50%;
+      border: 2.5px solid rgba(139, 38, 53, 0.72);
+      box-shadow: inset 0 0 0 3px rgba(246, 240, 225, 0.6), inset 0 0 0 4.5px rgba(139, 38, 53, 0.45);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      font-size: 8px;
+      font-weight: 800;
+      color: rgba(139, 38, 53, 0.82);
+      transform: rotate(-14deg);
+      text-align: center;
+      line-height: 1.25;
+      pointer-events: none;
+      z-index: 2;
+      background: rgba(246, 240, 225, 0.35);
+    }
+
+    /* Right Action Rail on Screen 3 */
+    .result-sidebar {
+      background: var(--panel);
+      backdrop-filter: blur(12px);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 10px;
+      box-shadow: 0 18px 50px rgba(0, 0, 0, 0.65);
+    }
+
+    .result-badge {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 10px;
+      border-radius: 10px;
+      background: rgba(34, 197, 94, 0.12);
+      border: 1px solid rgba(34, 197, 94, 0.32);
+      color: #86efac;
+      font-size: 12px;
+      font-weight: 700;
+    }
+
+    .result-stats {
+      font-size: 11px;
+      color: var(--muted);
+      line-height: 1.5;
+    }
+
+    .slip-actions {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .slip-actions .primary-btn,
+    .slip-actions .pill-btn {
+      width: 100%;
+      justify-content: center;
+      padding: 11px 14px;
+      border-radius: 12px;
+      font-size: 13px;
+    }
+
+    .slip-actions-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    /* ================= FOOTER ================= */
+    .footer-note {
+      text-align: center;
+      font-size: 10px;
+      color: rgba(255, 255, 255, 0.32);
+      flex-shrink: 0;
+      letter-spacing: 0.04em;
+    }
+
+    /* ================= PORTRAIT / NARROW FALLBACK ================= */
+    @media (orientation: portrait), (max-width: 680px) {
+      .brand-sub { display: none; }
+      .input-layout {
+        grid-template-columns: 1fr;
+        max-height: none;
+        height: auto;
+      }
+      .game-layout {
+        grid-template-columns: 1fr;
+        grid-template-rows: 1fr auto;
+      }
+      .key-console {
+        flex-direction: row;
+        justify-content: space-around;
+        padding: 12px 16px;
+      }
+      .tx-lamp-row, .key-legend { display: none; }
+      .brass-key { width: 136px; height: 136px; font-size: 16px; }
+      .result-layout {
+        grid-template-columns: 1fr;
+        grid-template-rows: 1fr auto;
+      }
+      .result-stats { display: none; }
+    }
+
+    /* ================= ULTRA-WIDE LOW-HEIGHT LANDSCAPE (Xperia 10 II 21:9) ================= */
+    @media (orientation: landscape) and (max-height: 430px) {
+      .app {
+        padding: 6px max(16px, env(safe-area-inset-right)) 6px max(16px, env(safe-area-inset-left));
+        gap: 6px;
+      }
+      .topbar { min-height: 28px; }
+      .pill-btn { padding: 5px 10px; font-size: 11px; }
+      .glass-panel { padding: 14px 18px; }
+      .subtitle { margin-bottom: 10px; font-size: 12px; }
+      .msg-input { padding: 10px 48px 10px 14px; font-size: 20px; }
+      .morse-preview-box { margin-top: 8px; min-height: 32px; padding: 6px 10px; }
+      .sample-chip { padding: 5px 11px; font-size: 12px; }
+      .start-cta-wrap .primary-btn { padding: 11px 16px; font-size: 15px; }
+      .game-left { padding: 10px 14px; gap: 6px; }
+      .key-console { padding: 10px 14px; }
+      .brass-key { width: clamp(120px, 44vh, 168px); height: clamp(120px, 44vh, 168px); font-size: 16px; }
+      .telegraph-slip { padding: 12px 20px; }
+      .slip-header { padding-bottom: 6px; }
+      .slip-meta { padding: 4px 0; font-size: 10.5px; }
+      .postmark { width: 68px; height: 68px; font-size: 7.5px; right: 16px; bottom: 10px; }
+      .result-sidebar { padding: 12px; gap: 8px; }
+      .result-badge { padding: 6px 9px; font-size: 11px; }
+      .slip-actions .primary-btn, .slip-actions .pill-btn { padding: 9px 10px; font-size: 12px; }
+      .footer-note { font-size: 9.5px; }
+    }
+
+    /* ================= PRINT STYLING (58mm / 80mm / A4) ================= */
+    @media print {
+      body { background: #fff !important; }
+      #bgCanvas, .topbar, .result-sidebar, .footer-note, #screenInput, #screenGame { display: none !important; }
+      .app { padding: 0; }
+      .result-layout { display: block; }
+      .telegraph-slip {
+        box-shadow: none;
+        border: 1px solid #333;
+        width: 100%;
+        height: auto;
+        background: #fff;
+      }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="bgCanvas"></canvas>
+
+  <div class="app">
+    <div class="topbar">
+      <div class="brand">
+        <span class="dot-live"></span>
+        <span class="brand-title">พิพิธภัณฑ์อัยการไทย • สถานีวิทยุโทรเลข</span>
+        <span class="brand-sub">THAI PROSECUTOR MUSEUM</span>
+      </div>
+      <div class="top-actions">
+        <button id="btnSound" class="pill-btn active" title="เปิด/ปิดเสียง">🔊 680Hz</button>
+        <button id="btnVibe" class="pill-btn active" title="เปิด/ปิดการสั่น">📳 สั่น</button>
+        <button id="btnFull" class="pill-btn" title="เต็มจอ">⛶ เต็มจอ</button>
+      </div>
+    </div>
+
+    <!-- SCREEN 1: MESSAGE INPUT -->
+    <section id="screenInput" class="screen active">
+      <div class="input-layout">
+        <div class="glass-panel">
+          <div class="eyebrow">MORSE TELEGRAPH EXPERIENCE</div>
+          <h1>ส่งโทรเลขรหัสมอร์ส</h1>
+          <p class="subtitle">พิมพ์ข้อความภาษาไทยหรืออังกฤษ แล้วเคาะส่งสัญญาณด้วยตัวคุณเอง</p>
+
+          <div class="input-box-wrap">
+            <input
+              id="msgInput"
+              class="msg-input"
+              type="text"
+              maxlength="24"
+              placeholder="พิมพ์ข้อความที่ต้องการส่ง..."
+              value="พิพิธภัณฑ์อัยการไทย"
+              autocomplete="off"
+            />
+            <span id="charCounter" class="char-counter">0/24</span>
+          </div>
+
+          <div class="morse-preview-box">
+            <span class="morse-preview-label">MORSE</span>
+            <div id="morsePreview" class="morse-preview"></div>
+          </div>
+        </div>
+
+        <div class="glass-panel input-right">
+          <div>
+            <div class="samples-heading">
+              <span>ข้อความแนะนำ</span>
+              <span style="font-size:11px; color:var(--gold)">แตะเพื่อเลือก</span>
+            </div>
+            <div class="samples">
+              <button class="sample-chip" data-text="พิพิธภัณฑ์อัยการไทย">พิพิธภัณฑ์อัยการไทย</button>
+              <button class="sample-chip" data-text="ยุติธรรม">ยุติธรรม</button>
+              <button class="sample-chip" data-text="ทนายแผ่นดิน">ทนายแผ่นดิน</button>
+              <button class="sample-chip" data-text="สวัสดี">สวัสดี</button>
+              <button class="sample-chip" data-text="SOS">SOS</button>
+            </div>
+          </div>
+
+          <div class="start-cta-wrap">
+            <button id="btnStart" class="primary-btn">เริ่มเคาะส่งโทรเลข →</button>
+            <div class="hid-hint">รองรับจอสัมผัส และคันเคาะ USB HID (Spacebar)</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SCREEN 2: INTERACTIVE KEYING -->
+    <section id="screenGame" class="screen">
+      <div class="game-layout">
+        <div class="game-left">
+          <div class="game-status-row">
+            <div class="progress-bar-wrap">
+              <div id="progressFill" class="progress-bar-fill"></div>
+            </div>
+            <span id="progressText" class="progress-text">0 / 0</span>
+          </div>
+
+          <div class="track-stage">
+            <div class="track-center-line"></div>
+            <div id="trackBelt" class="track-belt"></div>
+            <div class="track-pointer">▲</div>
+          </div>
+
+          <div class="hint-meter-row">
+            <div id="hintLine" class="hint-line">
+              แตะสั้น = <strong>จุด (•)</strong> | กดค้าง = <strong>ขีด (—)</strong>
+            </div>
+
+            <div class="meter-box" title="แถบวัดระยะเวลากด (ซ้าย=จุด / ขวา=ขีด)">
+              <span class="meter-tag">•</span>
+              <div class="meter-wrap">
+                <div id="meterFill" class="meter-fill"></div>
+                <div class="meter-threshold"></div>
+              </div>
+              <span class="meter-tag">—</span>
+            </div>
+          </div>
+
+          <div class="game-footer">
+            <button id="btnBackInput" class="pill-btn">← แก้ข้อความ</button>
+            <button id="btnAutoPlay" class="pill-btn">▶ ฟังตัวอย่างเสียง</button>
+            <button id="btnSkipDemo" class="pill-btn">ข้ามไปดูใบโทรเลข →</button>
+          </div>
+        </div>
+
+        <div class="key-console">
+          <div class="tx-lamp-row">
+            <span>KEYER UNIT</span>
+            <span class="tx-lamp">
+              <span>TX</span>
+              <span id="txBulb" class="tx-lamp-bulb"></span>
+            </span>
+          </div>
+
+          <button id="brassKey" class="brass-key" aria-label="Telegraph Key">
+            <span>เคาะส่ง</span>
+            <small>กด / Spacebar</small>
+          </button>
+
+          <div class="key-legend">แตะสั้น = จุด (•) • กดค้าง = ขีด (—)</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SCREEN 3: VINTAGE TELEGRAPH SLIP -->
+    <section id="screenResult" class="screen">
+      <div class="result-layout">
+        <div id="telegraphSlip" class="telegraph-slip">
+          <div class="slip-header">
+            <div>
+              <div class="slip-org-th">พิพิธภัณฑ์อัยการไทย • โทรเลขวิทยุ</div>
+              <div class="slip-org-en">THAI PUBLIC PROSECUTOR MUSEUM — WIRELESS TELEGRAPH</div>
+            </div>
+            <div class="slip-serial-box">
+              <div class="slip-serial-no">NO. <span id="slipSerial">0001</span></div>
+              <div class="slip-serial-sub">MORSE TRANSMISSION</div>
+            </div>
+          </div>
+
+          <div class="slip-meta">
+            <span>วันที่: <span id="slipDate"></span></span>
+            <span>เวลา: <span id="slipTime"></span> น.</span>
+            <span>สถานะ: ส่งสำเร็จ (SENT)</span>
+          </div>
+
+          <div class="slip-message-zone">
+            <div id="slipMessage" class="slip-message"></div>
+          </div>
+
+          <div class="slip-morse-tape">
+            <div id="slipMorse" class="slip-morse"></div>
+          </div>
+
+          <div class="postmark">
+            <span>พิพิธภัณฑ์</span>
+            <span>อัยการไทย</span>
+            <span id="stampDate"></span>
+          </div>
+        </div>
+
+        <div class="result-sidebar">
+          <div>
+            <div class="result-badge">✓ ส่งสัญญาณโทรเลขสำเร็จ</div>
+            <div id="resultStats" class="result-stats" style="margin-top:8px;">
+              บันทึกข้อความในรูปแบบใบโทรเลขที่ระลึก พิพิธภัณฑ์อัยการไทย
+            </div>
+          </div>
+
+          <div class="slip-actions">
+            <button id="btnDownload" class="primary-btn">💾 บันทึกรูปใบโทรเลข</button>
+            <div class="slip-actions-row">
+              <button id="btnPlayFull" class="pill-btn">🔊 ฟังเสียง</button>
+              <button id="btnPrint" class="pill-btn">🖨️ พิมพ์</button>
+            </div>
+            <button id="btnRestart" class="pill-btn">✉️ ส่งข้อความใหม่</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="footer-note">
+      พิพิธภัณฑ์อัยการไทย • Morse Telegraph Exhibit v2.0 • รองรับจอสัมผัส + คันเคาะ USB HID (Spacebar)
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. THAI & ENGLISH MORSE CODE TABLE (มาตรฐานรหัสมอร์สไทย กสทช. / ไปรษณีย์ไทย)
+    // =========================================================================
+    const MORSE_MAP = {
+      // English A-Z
+      'A': '.-',    'B': '-...',  'C': '-.-.',  'D': '-..',   'E': '.',
+      'F': '..-.',  'G': '--.',   'H': '....',  'I': '..',    'J': '.---',
+      'K': '-.-',   'L': '.-..',  'M': '--',    'N': '-.',    'O': '---',
+      'P': '.--.',  'Q': '--.-',  'R': '.-.',   'S': '...',   'T': '-',
+      'U': '..-',   'V': '...-',  'W': '.--',   'X': '-..-',  'Y': '-.--',
+      'Z': '--..',
+      // Digits 0-9
+      '0': '-----', '1': '.----', '2': '..---', '3': '...--', '4': '....-',
+      '5': '.....', '6': '-....', '7': '--...', '8': '---..', '9': '----.',
+      // Thai Consonants (พยัญชนะไทย)
+      'ก': '--.',   'ข': '-.-.',  'ฃ': '-.-.',  'ค': '-.-',   'ฅ': '-.-',
+      'ฆ': '-.-',   'ง': '-.-..', 'จ': '-..-.', 'ฉ': '----',  'ช': '-..-',
+      'ซ': '--..',  'ฌ': '-..-',  'ญ': '.---',  'ฎ': '-..',   'ฏ': '-.-.',
+      'ฐ': '-..-.', 'ฑ': '-..',   'ฒ': '-..',   'ณ': '-.',    'ด': '-..',
+      'ต': '-',     'ถ': '-.-..', 'ท': '-..-',  'ธ': '-..-',  'น': '-.',
+      'บ': '-...',  'ป': '.--.',  'ผ': '--.-',  'ฝ': '-.-.-', 'พ': '.--..',
+      'ฟ': '..-.',  'ภ': '.--..', 'ม': '--',    'ย': '-.--',  'ร': '.-.',
+      'ล': '.-..',  'ว': '.--',   'ศ': '...',   'ษ': '...',   'ส': '...',
+      'ห': '....',  'ฬ': '.-..',  'อ': '-...-', 'ฮ': '--.--',
+      // Thai Vowels & Tone Marks (สระและวรรณยุกต์)
+      'ะ': '.-...', 'ั': '.--.-', 'า': '.-',    'ำ': '...-.', 'ิ': '..-..',
+      'ี': '..',    'ึ': '..--.', 'ื': '..--',  'ุ': '..-.-', 'ู': '---.',
+      'เ': '.',     'แ': '.-.-',  'โ': '---',   'ใ': '.-..-', 'ไ': '.-..-',
+      'ฤ': '.-.--', 'ๆ': '-.-.-', '็': '---..', '่': '..-',   '้': '...-',
+      '๊': '--...', '๋': '.-.-.', '์': '--..-'
+    };
+
+    const DOT_DASH_THRESHOLD_MS = 210; // < 210ms = dot (.), >= 210ms = dash (-)
+
+    // =========================================================================
+    // 2. AUDIO ENGINE (Web Audio API - Low Latency 680Hz Sine Wave, Click-Free)
+    // =========================================================================
+    let audioCtx = null;
+    let osc = null;
+    let gainNode = null;
+    let soundEnabled = true;
+    let vibeEnabled = true;
+    let isPlayingAudio = false;
+
+    function ensureAudio() {
+      if (!audioCtx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        audioCtx = new AC();
+      }
+      if (audioCtx.state === 'suspended') {
+        audioCtx.resume();
+      }
+    }
+
+    function startTone() {
+      if (!soundEnabled) return;
+      ensureAudio();
+      stopTone();
+      osc = audioCtx.createOscillator();
+      gainNode = audioCtx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(680, audioCtx.currentTime);
+      gainNode.gain.setValueAtTime(0.0001, audioCtx.currentTime);
+      gainNode.gain.exponentialRampToValueAtTime(0.32, audioCtx.currentTime + 0.006);
+      osc.connect(gainNode);
+      gainNode.connect(audioCtx.destination);
+      osc.start();
+    }
+
+    function stopTone() {
+      if (gainNode && audioCtx) {
+        const now = audioCtx.currentTime;
+        gainNode.gain.cancelScheduledValues(now);
+        gainNode.gain.setValueAtTime(Math.max(gainNode.gain.value, 0.0001), now);
+        gainNode.gain.exponentialRampToValueAtTime(0.0001, now + 0.008);
+        const oldOsc = osc;
+        setTimeout(() => { try { oldOsc && oldOsc.stop(); } catch (e) {} }, 20);
+      }
+      osc = null;
+      gainNode = null;
+    }
+
+    function playErrorBuzz() {
+      if (!soundEnabled) return;
+      ensureAudio();
+      const o = audioCtx.createOscillator();
+      const g = audioCtx.createGain();
+      o.type = 'sawtooth';
+      o.frequency.setValueAtTime(170, audioCtx.currentTime);
+      g.gain.setValueAtTime(0.14, audioCtx.currentTime);
+      g.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + 0.14);
+      o.connect(g);
+      g.connect(audioCtx.destination);
+      o.start();
+      o.stop(audioCtx.currentTime + 0.15);
+    }
+
+    function pulseVibe(ms) {
+      if (vibeEnabled && navigator.vibrate) {
+        navigator.vibrate(ms);
+      }
+    }
+
+    // =========================================================================
+    // 3. FLOATING LETTER PARTICLE WAVE BACKGROUND (Inspired by One Bangkok)
+    // =========================================================================
+    const bgCanvas = document.getElementById('bgCanvas');
+    const bgCtx = bgCanvas.getContext('2d');
+    const BG_CHARS = 'กขคงจชซดตทนบปผพฟมยรลวสหอฮABCDEFGHIJKLMNOPQRSTUVWXYZ•—';
+    let particles = [];
+    let wavePulse = 0;
+
+    function resizeBg() {
+      bgCanvas.width = window.innerWidth;
+      bgCanvas.height = window.innerHeight;
+      initParticles();
+    }
+
+    function initParticles() {
+      particles = [];
+      const count = Math.min(95, Math.floor((bgCanvas.width * bgCanvas.height) / 10000));
+      for (let i = 0; i < count; i++) {
+        particles.push({
+          x: Math.random() * bgCanvas.width,
+          y: Math.random() * bgCanvas.height,
+          baseSize: 11 + Math.random() * 13,
+          char: BG_CHARS[Math.floor(Math.random() * BG_CHARS.length)],
+          vx: (Math.random() - 0.5) * 0.25,
+          vy: -0.14 - Math.random() * 0.32,
+          phase: Math.random() * Math.PI * 2
+        });
+      }
+    }
+
+    function renderBg(t) {
+      bgCtx.clearRect(0, 0, bgCanvas.width, bgCanvas.height);
+      const cx = bgCanvas.width / 2;
+      const cy = bgCanvas.height / 2;
+      wavePulse *= 0.92;
+
+      for (const p of particles) {
+        p.x += p.vx;
+        p.y += p.vy - wavePulse * 1.4;
+        if (p.y < -20) { p.y = bgCanvas.height + 20; p.x = Math.random() * bgCanvas.width; }
+        if (p.x < -20) p.x = bgCanvas.width + 20;
+        if (p.x > bgCanvas.width + 20) p.x = -20;
+
+        const dist = Math.hypot(p.x - cx, p.y - cy);
+        const ripple = Math.sin(dist * 0.018 - t * 0.003) * 0.5 + 0.5;
+        const alpha = 0.05 + ripple * 0.11 + wavePulse * 0.26;
+        bgCtx.font = `${Math.round(p.baseSize + wavePulse * 4)}px sans-serif`;
+        bgCtx.fillStyle = wavePulse > 0.15
+          ? `rgba(212, 175, 55, ${Math.min(alpha, 0.62)})`
+          : `rgba(210, 220, 235, ${Math.min(alpha, 0.28)})`;
+        bgCtx.fillText(p.char, p.x, p.y);
+      }
+      requestAnimationFrame(renderBg);
+    }
+
+    window.addEventListener('resize', resizeBg);
+    resizeBg();
+    requestAnimationFrame(renderBg);
+
+    // =========================================================================
+    // 4. GAME STATE & LOGIC
+    // =========================================================================
+    const screenInput = document.getElementById('screenInput');
+    const screenGame = document.getElementById('screenGame');
+    const screenResult = document.getElementById('screenResult');
+    const msgInput = document.getElementById('msgInput');
+    const charCounter = document.getElementById('charCounter');
+    const morsePreview = document.getElementById('morsePreview');
+    const btnStart = document.getElementById('btnStart');
+    const trackBelt = document.getElementById('trackBelt');
+    const progressFill = document.getElementById('progressFill');
+    const progressText = document.getElementById('progressText');
+    const hintLine = document.getElementById('hintLine');
+    const meterFill = document.getElementById('meterFill');
+    const brassKey = document.getElementById('brassKey');
+    const txBulb = document.getElementById('txBulb');
+
+    let sequence = []; // [{ char, code, states: ['pending'|'hit'|'miss'] }]
+    let charIdx = 0;
+    let symIdx = 0;
+    let totalSymbols = 0;
+    let doneSymbols = 0;
+
+    let isPressing = false;
+    let pressStartTime = 0;
+    let meterRaf = null;
+    let slipCount = 1;
+
+    function encodeText(text) {
+      const result = [];
+      for (const rawCh of Array.from(text.trim())) {
+        const ch = rawCh.toUpperCase();
+        if (MORSE_MAP[ch]) {
+          result.push({
+            char: rawCh,
+            code: MORSE_MAP[ch],
+            states: Array(MORSE_MAP[ch].length).fill('pending')
+          });
+        }
+      }
+      return result;
+    }
+
+    function updatePreview() {
+      const val = msgInput.value;
+      charCounter.textContent = `${Array.from(val).length}/24`;
+      const encoded = encodeText(val);
+      btnStart.disabled = encoded.length === 0;
+      morsePreview.textContent = encoded.length
+        ? encoded.map(item => item.code.replace(/\./g, '•').replace(/-/g, '—')).join('  ')
+        : '—';
+
+      document.querySelectorAll('.sample-chip').forEach(btn => {
+        btn.classList.toggle('selected', btn.dataset.text === val.trim());
+      });
+    }
+
+    msgInput.addEventListener('input', updatePreview);
+    document.querySelectorAll('.sample-chip').forEach(btn => {
+      btn.addEventListener('click', () => {
+        msgInput.value = btn.dataset.text;
+        updatePreview();
+      });
+    });
+    updatePreview();
+
+    function showScreen(el) {
+      isPlayingAudio = false;
+      stopTone();
+      [screenInput, screenGame, screenResult].forEach(s => s.classList.remove('active'));
+      el.classList.add('active');
+    }
+
+    function buildTrack() {
+      trackBelt.innerHTML = '';
+      sequence.forEach((item, i) => {
+        const block = document.createElement('div');
+        block.className = 'char-block';
+        block.id = `char-${i}`;
+
+        const glyph = document.createElement('div');
+        glyph.className = 'char-glyph';
+        glyph.textContent = item.char;
+        block.appendChild(glyph);
+
+        const syms = document.createElement('div');
+        syms.className = 'morse-symbols';
+        for (let j = 0; j < item.code.length; j++) {
+          const s = document.createElement('span');
+          s.className = `sym ${item.code[j] === '.' ? 'dot' : 'dash'}`;
+          s.id = `sym-${i}-${j}`;
+          syms.appendChild(s);
+        }
+        block.appendChild(syms);
+        trackBelt.appendChild(block);
+      });
+      requestAnimationFrame(refreshTrackUI);
+    }
+
+    function refreshTrackUI() {
+      sequence.forEach((item, i) => {
+        const block = document.getElementById(`char-${i}`);
+        if (!block) return;
+        block.classList.toggle('current', i === charIdx);
+        block.classList.toggle('done', i < charIdx);
+
+        for (let j = 0; j < item.code.length; j++) {
+          const el = document.getElementById(`sym-${i}-${j}`);
+          el.classList.remove('active', 'hit', 'miss');
+          if (item.states[j] === 'hit') el.classList.add('hit');
+          else if (item.states[j] === 'miss') el.classList.add('miss');
+          if (i === charIdx && j === symIdx) el.classList.add('active');
+        }
+      });
+
+      const currentBlock = document.getElementById(`char-${charIdx}`);
+      if (currentBlock) {
+        const offset = currentBlock.offsetLeft + currentBlock.offsetWidth / 2;
+        trackBelt.style.transform = `translateX(${-offset}px)`;
+      }
+
+      const pct = totalSymbols ? Math.round((doneSymbols / totalSymbols) * 100) : 0;
+      progressFill.style.width = `${pct}%`;
+      progressText.textContent = `${Math.min(charIdx + 1, sequence.length)} / ${sequence.length} ตัวอักษร`;
+
+      if (charIdx < sequence.length) {
+        const expected = sequence[charIdx].code[symIdx];
+        hintLine.innerHTML = expected === '.'
+          ? `ตัว <strong>"${sequence[charIdx].char}"</strong> → แตะสั้น <strong>จุด (•)</strong>`
+          : `ตัว <strong>"${sequence[charIdx].char}"</strong> → กดค้าง <strong>ขีด (—)</strong>`;
+      }
+    }
+
+    function startGame() {
+      sequence = encodeText(msgInput.value);
+      if (sequence.length === 0) return;
+      charIdx = 0;
+      symIdx = 0;
+      doneSymbols = 0;
+      totalSymbols = sequence.reduce((sum, item) => sum + item.code.length, 0);
+      showScreen(screenGame);
+      buildTrack();
+    }
+
+    // Key Press & Release Handlers (Touch + Mouse + USB HID Spacebar)
+    function onKeyDown() {
+      if (!screenGame.classList.contains('active') || isPressing || charIdx >= sequence.length) return;
+      isPressing = true;
+      pressStartTime = performance.now();
+      brassKey.classList.add('pressed');
+      txBulb.classList.add('lit');
+      startTone();
+      pulseVibe(18);
+      wavePulse = 1.0;
+      updateMeter();
+    }
+
+    function updateMeter() {
+      if (!isPressing) return;
+      const elapsed = performance.now() - pressStartTime;
+      const pct = Math.min(100, (elapsed / 480) * 100);
+      meterFill.style.width = `${pct}%`;
+      meterFill.style.background = elapsed >= DOT_DASH_THRESHOLD_MS ? '#22c55e' : '#d4af37';
+      wavePulse = Math.max(wavePulse, 0.45);
+      meterRaf = requestAnimationFrame(updateMeter);
+    }
+
+    function onKeyUp() {
+      if (!isPressing) return;
+      isPressing = false;
+      cancelAnimationFrame(meterRaf);
+      brassKey.classList.remove('pressed');
+      txBulb.classList.remove('lit');
+      stopTone();
+
+      const duration = performance.now() - pressStartTime;
+      meterFill.style.width = '0%';
+
+      if (charIdx >= sequence.length) return;
+
+      const typed = duration >= DOT_DASH_THRESHOLD_MS ? '-' : '.';
+      const expected = sequence[charIdx].code[symIdx];
+
+      if (typed === expected) {
+        sequence[charIdx].states[symIdx] = 'hit';
+        doneSymbols++;
+        symIdx++;
+        if (symIdx >= sequence[charIdx].code.length) {
+          charIdx++;
+          symIdx = 0;
+        }
+        refreshTrackUI();
+
+        if (charIdx >= sequence.length) {
+          pulseVibe([40, 40, 90]);
+          setTimeout(showResultSlip, 420);
+        }
+      } else {
+        sequence[charIdx].states[symIdx] = 'miss';
+        playErrorBuzz();
+        pulseVibe([30, 30, 30]);
+        refreshTrackUI();
+        hintLine.innerHTML = expected === '.'
+          ? `<span style="color:#ef4444">ยาวไปนิด!</span> ลอง <strong>แตะสั้น (•)</strong> ใหม่ครับ`
+          : `<span style="color:#ef4444">สั้นไปนิด!</span> ลอง <strong>กดค้าง (—)</strong> นานขึ้นอีกนิดครับ`;
+      }
+    }
+
+    // Bind Pointer (Touch + Mouse)
+    brassKey.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      brassKey.setPointerCapture(e.pointerId);
+      onKeyDown();
+    });
+    brassKey.addEventListener('pointerup', (e) => { e.preventDefault(); onKeyUp(); });
+    brassKey.addEventListener('pointercancel', onKeyUp);
+
+    // Bind Keyboard Spacebar (supports real USB HID Telegraph Key!)
+    window.addEventListener('keydown', (e) => {
+      if (e.code === 'Space' && !e.repeat && screenGame.classList.contains('active')) {
+        e.preventDefault();
+        onKeyDown();
+      }
+    });
+    window.addEventListener('keyup', (e) => {
+      if (e.code === 'Space' && screenGame.classList.contains('active')) {
+        e.preventDefault();
+        onKeyUp();
+      }
+    });
+
+    // Auto-play sample audio of current character
+    document.getElementById('btnAutoPlay').addEventListener('click', async () => {
+      if (charIdx >= sequence.length || isPlayingAudio) return;
+      isPlayingAudio = true;
+      const code = sequence[charIdx].code;
+      for (const s of code) {
+        if (!isPlayingAudio) break;
+        startTone();
+        txBulb.classList.add('lit');
+        wavePulse = 0.8;
+        await new Promise(r => setTimeout(r, s === '.' ? 110 : 300));
+        stopTone();
+        txBulb.classList.remove('lit');
+        await new Promise(r => setTimeout(r, 110));
+      }
+      isPlayingAudio = false;
+    });
+
+    // =========================================================================
+    // 5. RESULT SLIP & HIGH-RES PNG EXPORT (พิพิธภัณฑ์อัยการไทย)
+    // =========================================================================
+    function showResultSlip() {
+      const now = new Date();
+      const pad = n => String(n).padStart(2, '0');
+      const dateStr = `${pad(now.getDate())}/${pad(now.getMonth() + 1)}/${now.getFullYear() + 543}`;
+      const timeStr = `${pad(now.getHours())}:${pad(now.getMinutes())}`;
+
+      document.getElementById('slipSerial').textContent = String(slipCount++).padStart(4, '0');
+      document.getElementById('slipDate').textContent = dateStr;
+      document.getElementById('slipTime').textContent = timeStr;
+      document.getElementById('stampDate').textContent = dateStr;
+      document.getElementById('slipMessage').textContent = msgInput.value.trim();
+      document.getElementById('slipMorse').textContent = sequence
+        .map(item => item.code.replace(/\./g, '•').replace(/-/g, '—'))
+        .join('  ');
+      document.getElementById('resultStats').textContent =
+        `จำนวน ${sequence.length} ตัวอักษร • สัญญาณมอร์สทั้งหมด ${totalSymbols} จังหวะ`;
+
+      showScreen(screenResult);
+    }
+
+    // Play full message Morse audio on Result screen
+    document.getElementById('btnPlayFull').addEventListener('click', async () => {
+      if (isPlayingAudio) {
+        isPlayingAudio = false;
+        stopTone();
+        return;
+      }
+      isPlayingAudio = true;
+      for (const item of sequence) {
+        if (!isPlayingAudio) break;
+        for (const s of item.code) {
+          if (!isPlayingAudio) break;
+          startTone();
+          wavePulse = 0.7;
+          await new Promise(r => setTimeout(r, s === '.' ? 95 : 260));
+          stopTone();
+          await new Promise(r => setTimeout(r, 85));
+        }
+        await new Promise(r => setTimeout(r, 190));
+      }
+      isPlayingAudio = false;
+    });
+
+    // Render high-res vintage PNG slip for saving/sharing (1280x640 widescreen)
+    document.getElementById('btnDownload').addEventListener('click', () => {
+      const c = document.createElement('canvas');
+      c.width = 1280;
+      c.height = 640;
+      const ctx = c.getContext('2d');
+
+      // Vintage paper gradient
+      const bgGrad = ctx.createLinearGradient(0, 0, 0, c.height);
+      bgGrad.addColorStop(0, '#f6f0e1');
+      bgGrad.addColorStop(1, '#ede2c8');
+      ctx.fillStyle = bgGrad;
+      ctx.fillRect(0, 0, c.width, c.height);
+
+      // Outer & inner museum border
+      ctx.strokeStyle = '#c5b38d';
+      ctx.lineWidth = 8;
+      ctx.strokeRect(16, 16, c.width - 32, c.height - 32);
+      ctx.strokeStyle = 'rgba(58, 46, 32, 0.45)';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(30, 30, c.width - 60, c.height - 60);
+
+      // Header
+      ctx.fillStyle = '#1a140e';
+      ctx.font = 'bold 34px "Sarabun", sans-serif';
+      ctx.fillText('พิพิธภัณฑ์อัยการไทย • โทรเลขวิทยุ', 64, 92);
+      ctx.font = 'bold 16px sans-serif';
+      ctx.fillStyle = '#5a4e3f';
+      ctx.fillText('THAI PUBLIC PROSECUTOR MUSEUM — WIRELESS TELEGRAPH', 64, 120);
+
+      ctx.textAlign = 'right';
+      ctx.fillStyle = '#8b2635';
+      ctx.font = 'bold 24px monospace';
+      ctx.fillText(`NO. ${document.getElementById('slipSerial').textContent}`, c.width - 64, 90);
+      ctx.fillStyle = '#5a4e3f';
+      ctx.font = '15px monospace';
+      ctx.fillText('MORSE TRANSMISSION', c.width - 64, 118);
+
+      // Header divider
+      ctx.strokeStyle = '#2b2218';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(64, 140);
+      ctx.lineTo(c.width - 64, 140);
+      ctx.stroke();
+
+      // Meta row
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#5a4e3f';
+      ctx.font = '20px monospace';
+      ctx.fillText(`วันที่: ${document.getElementById('slipDate').textContent}`, 64, 180);
+      ctx.textAlign = 'center';
+      ctx.fillText(`เวลา: ${document.getElementById('slipTime').textContent} น.`, c.width / 2, 180);
+      ctx.textAlign = 'right';
+      ctx.fillStyle = '#166534';
+      ctx.font = 'bold 20px monospace';
+      ctx.fillText('สถานะ: ส่งสำเร็จ (SENT)', c.width - 64, 180);
+
+      // Dashed lines & main message
+      ctx.setLineDash([10, 8]);
+      ctx.strokeStyle = '#b2a07e';
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(64, 210); ctx.lineTo(c.width - 64, 210); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(64, 445); ctx.lineTo(c.width - 64, 445); ctx.stroke();
+      ctx.setLineDash([]);
+
+      const msg = document.getElementById('slipMessage').textContent;
+      const msgSize = msg.length > 16 ? 54 : 68;
+      ctx.fillStyle = '#16110c';
+      ctx.font = `bold ${msgSize}px "Sarabun", sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.fillText(msg, c.width / 2, 348);
+
+      // Morse line (auto-wrap to 2 lines if long)
+      const morseFull = document.getElementById('slipMorse').textContent;
+      ctx.fillStyle = '#5c4f3d';
+      ctx.font = '22px monospace';
+      ctx.textAlign = 'left';
+      const maxCharsPerLine = 54;
+      if (morseFull.length <= maxCharsPerLine) {
+        ctx.fillText(morseFull, 64, 515);
+      } else {
+        ctx.fillText(morseFull.slice(0, maxCharsPerLine), 64, 500);
+        ctx.fillText(morseFull.slice(maxCharsPerLine, maxCharsPerLine * 2), 64, 534);
+      }
+
+      // Official crimson museum postmark stamp
+      ctx.save();
+      ctx.translate(c.width - 145, c.height - 118);
+      ctx.rotate(-0.24);
+      ctx.strokeStyle = 'rgba(139, 38, 53, 0.78)';
+      ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.arc(0, 0, 66, 0, Math.PI * 2); ctx.stroke();
+      ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.arc(0, 0, 56, 0, Math.PI * 2); ctx.stroke();
+      ctx.fillStyle = 'rgba(139, 38, 53, 0.85)';
+      ctx.textAlign = 'center';
+      ctx.font = 'bold 16px "Sarabun", sans-serif';
+      ctx.fillText('พิพิธภัณฑ์', 0, -16);
+      ctx.fillText('อัยการไทย', 0, 6);
+      ctx.font = 'bold 14px monospace';
+      ctx.fillText(document.getElementById('slipDate').textContent, 0, 28);
+      ctx.restore();
+
+      const link = document.createElement('a');
+      link.download = `prosecutor-museum-telegraph-${Date.now()}.png`;
+      link.href = c.toDataURL('image/png');
+      link.click();
+    });
+
+    // =========================================================================
+    // 6. UI BUTTONS
+    // =========================================================================
+    btnStart.addEventListener('click', startGame);
+    document.getElementById('btnBackInput').addEventListener('click', () => showScreen(screenInput));
+    document.getElementById('btnSkipDemo').addEventListener('click', showResultSlip);
+    document.getElementById('btnPrint').addEventListener('click', () => window.print());
+    document.getElementById('btnRestart').addEventListener('click', () => {
+      showScreen(screenInput);
+      msgInput.focus();
+    });
+
+    document.getElementById('btnSound').addEventListener('click', (e) => {
+      soundEnabled = !soundEnabled;
+      e.target.classList.toggle('active', soundEnabled);
+      e.target.textContent = soundEnabled ? '🔊 680Hz' : '🔇 ปิดเสียง';
+    });
+
+    document.getElementById('btnVibe').addEventListener('click', (e) => {
+      vibeEnabled = !vibeEnabled;
+      e.target.classList.toggle('active', vibeEnabled);
+      e.target.textContent = vibeEnabled ? '📳 สั่น' : '📴 ปิดสั่น';
+    });
+
+    document.getElementById('btnFull').addEventListener('click', () => {
+      if (!document.fullscreenElement) {
+        document.documentElement.requestFullscreen?.().catch(() => {});
+      } else {
+        document.exitFullscreen?.();
+      }
+    });
+
+    window.addEventListener('resize', () => {
+      if (screenGame.classList.contains('active')) {
+        refreshTrackUI();
+      }
+    });
+  </script>
+</body>
+</html>

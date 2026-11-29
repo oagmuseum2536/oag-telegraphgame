@@ -1,0 +1,1671 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>พิพิธภัณฑ์อัยการไทย - กรมอัยการ | เกมโทรเลข ESP32 CYD (320×240)</title>
+  <script src="./qrcode.min.js"></script>
+  <style>
+    @font-face {
+      font-family: "pspimpdeedIISM";
+      src: url("../pspimpdeedIISM.ttf") format("truetype"),
+           local("pspimpdeedIISM"),
+           local("PS Pimpdeed II SM");
+      font-display: swap;
+    }
+
+    @font-face {
+      font-family: "SOV_300";
+      src: url("../SOV_300.ttf") format("truetype"),
+           local("SOV_300");
+      font-display: swap;
+    }
+
+    :root {
+      --cyd-bg: #07080a;
+      --gold: #d4af37;
+      --green: #22c55e;
+      --red: #ef4444;
+      --stamp: #8f1d1d;
+      --paper-center: #dec596;
+      --paper-mid: #cfb07c;
+      --paper-edge: #b38c52;
+      --ink: #231a10;
+      --scale: 2;
+    }
+
+    * { box-sizing: border-box; user-select: none; -webkit-tap-highlight-color: transparent; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: radial-gradient(circle at top, #1d222c, #0c0e12 70%);
+      color: #e5e7eb;
+      font-family: "pspimpdeedIISM", "Sarabun", "Noto Sans Thai", "Segoe UI", system-ui, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      gap: 14px;
+    }
+
+    .dev-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      padding: 8px 14px;
+      border-radius: 12px;
+      font-size: 12px;
+    }
+
+    .dev-toolbar button, .dev-toolbar select, .dev-toolbar input {
+      background: #1f2430;
+      color: #f3f4f6;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      border-radius: 6px;
+      padding: 4px 10px;
+      font-size: 12px;
+      cursor: pointer;
+    }
+
+    .dev-toolbar button.active {
+      border-color: var(--gold);
+      color: var(--gold);
+    }
+
+    /* Hardware Enclosure (ESP32 CYD Yellow PCB look) */
+    .cyd-board {
+      background: linear-gradient(145deg, #e5c644, #c5a224);
+      padding: 14px 18px 16px;
+      border-radius: 14px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.7), inset 0 2px 4px rgba(255, 255, 255, 0.45);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .cyd-label {
+      width: 100%;
+      display: flex;
+      justify-content: space-between;
+      font-size: 10px;
+      font-weight: 700;
+      color: #3f3104;
+      letter-spacing: 0.05em;
+      font-family: ui-monospace, Consolas, monospace;
+    }
+
+    /* Exact 320x240 TFT Viewport */
+    .cyd-viewport-outer {
+      width: calc(320px * var(--scale));
+      height: calc(240px * var(--scale));
+      background: #000;
+      border: 4px solid #15171c;
+      border-radius: 6px;
+      overflow: hidden;
+      position: relative;
+      box-shadow: inset 0 0 8px rgba(0, 0, 0, 0.9);
+    }
+
+    .cyd-screen {
+      width: 320px;
+      height: 240px;
+      transform: scale(var(--scale));
+      transform-origin: top left;
+      background: var(--cyd-bg);
+      color: #f3f4f6;
+      position: relative;
+      overflow: hidden;
+      font-size: 11px;
+    }
+
+    /* CYD Top Status Bar (20px) */
+    .tft-bar {
+      height: 20px;
+      background: #12151c;
+      border-bottom: 1px solid rgba(212, 175, 55, 0.4);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 6px;
+      font-size: 8.2px;
+      color: var(--gold);
+      gap: 4px;
+    }
+
+    .tft-bar-title {
+      font-weight: 700;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .tft-screen {
+      display: none;
+      width: 320px;
+      height: 220px;
+      position: relative;
+      flex-direction: column;
+    }
+
+    .tft-screen.active { display: flex; }
+
+    /* SCREEN 1: FORM (320x220) */
+    .form-wrap {
+      padding: 4px 6px;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      height: 100%;
+    }
+
+    .field-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      background: #141821;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 5px;
+      padding: 2.5px 6px;
+      cursor: pointer;
+    }
+
+    .field-row.focused {
+      border-color: var(--gold);
+      background: #1c202b;
+    }
+
+    .field-label {
+      width: 44px;
+      font-size: 9.5px;
+      color: var(--gold);
+      font-weight: 700;
+      flex-shrink: 0;
+    }
+
+    .field-val {
+      flex: 1;
+      font-size: 11px;
+      color: #fff;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      min-height: 15px;
+    }
+
+    .field-val.empty { color: #6b7280; }
+
+    .suggest-row {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      min-height: 17px;
+    }
+
+    .suggest-label {
+      font-size: 8.5px;
+      color: var(--gold);
+      font-weight: 700;
+      flex-shrink: 0;
+    }
+
+    .suggest-chips {
+      display: flex;
+      align-items: center;
+      gap: 3px;
+      overflow-x: auto;
+      scrollbar-width: none;
+      flex: 1;
+    }
+
+    .suggest-chips::-webkit-scrollbar { display: none; }
+
+    .suggest-chip {
+      flex-shrink: 0;
+      background: #1a202c;
+      color: #e5e7eb;
+      border: 1px solid rgba(212, 175, 55, 0.35);
+      border-radius: 999px;
+      padding: 1px 6px;
+      font-size: 8.5px;
+      line-height: 1.3;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .suggest-chip:active, .suggest-chip.active {
+      background: var(--gold);
+      color: #111;
+      border-color: var(--gold);
+      font-weight: 700;
+    }
+
+    .morse-mini {
+      font-family: ui-monospace, Consolas, monospace;
+      font-size: 8.5px;
+      color: #9ca3af;
+      background: #0d1016;
+      border-radius: 4px;
+      padding: 2px 5px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* Compact 320px Touch Keyboard */
+    .kb-box {
+      margin-top: auto;
+      background: #0e1118;
+      border-top: 1px solid rgba(255, 255, 255, 0.12);
+      padding: 2px;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .kb-row { display: flex; gap: 2px; justify-content: center; }
+
+    .kb-key {
+      flex: 1;
+      height: 20px;
+      background: #1e2430;
+      color: #fff;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 4px;
+      font-size: 10.5px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0;
+    }
+
+    .kb-key:active { background: var(--gold); color: #111; }
+    .kb-key.fn { background: #2b3242; color: var(--gold); font-size: 9px; font-weight: 700; }
+    .kb-key.go { background: linear-gradient(135deg, #e5c158, #b88b1e); color: #111; font-weight: 800; font-size: 10px; }
+
+    /* SCREEN 2: KEYING GAME (320x220) */
+    .keying-wrap {
+      padding: 6px 8px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      height: 100%;
+    }
+
+    .route-pill {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: #141821;
+      border: 1px solid rgba(212, 175, 55, 0.3);
+      border-radius: 6px;
+      padding: 4px 8px;
+      font-size: 10px;
+    }
+
+    .route-pill b { color: var(--gold); }
+
+    .pbar {
+      width: 100%;
+      height: 4px;
+      background: #1f2430;
+      border-radius: 99px;
+      overflow: hidden;
+    }
+
+    .pbar-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, var(--gold), var(--green));
+      transition: width 0.15s;
+    }
+
+    .track-box {
+      position: relative;
+      height: 78px;
+      background: #0d1016;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 8px;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+    }
+
+    .track-belt {
+      position: absolute;
+      left: 50%;
+      display: flex;
+      gap: 14px;
+      transition: transform 0.18s ease-out;
+    }
+
+    .c-blk {
+      min-width: 44px;
+      padding: 4px 6px;
+      border-radius: 6px;
+      text-align: center;
+      border: 1px solid transparent;
+    }
+
+    .c-blk.cur {
+      background: rgba(212, 175, 55, 0.14);
+      border-color: rgba(212, 175, 55, 0.55);
+    }
+
+    .c-blk .g { font-size: 18px; font-weight: 700; line-height: 1.2; }
+    .c-blk.done .g { color: var(--green); }
+
+    .syms {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      gap: 3px;
+      margin-top: 4px;
+      height: 10px;
+    }
+
+    .s { display: inline-block; background: rgba(255, 255, 255, 0.28); }
+    .s.dot { width: 6px; height: 6px; border-radius: 50%; }
+    .s.dash { width: 15px; height: 5px; border-radius: 3px; }
+    .s.act { background: #fff; box-shadow: 0 0 6px #fff; }
+    .s.hit { background: var(--green); }
+    .s.miss { background: var(--red); }
+
+    .ptr {
+      position: absolute;
+      left: 50%;
+      bottom: 2px;
+      transform: translateX(-50%);
+      color: var(--gold);
+      font-size: 10px;
+    }
+
+    .hint-cyd { text-align: center; font-size: 10px; color: #d1d5db; }
+
+    .meter-cyd {
+      width: 100%;
+      height: 6px;
+      background: #1c212c;
+      border-radius: 99px;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .meter-cyd-fill { height: 100%; width: 0%; background: var(--gold); }
+    .meter-cyd-mark {
+      position: absolute;
+      left: 44%;
+      top: 0;
+      bottom: 0;
+      width: 2px;
+      background: rgba(255, 255, 255, 0.6);
+    }
+
+    .keying-btns { display: flex; gap: 5px; }
+
+    .cyd-btn {
+      flex: 1;
+      height: 26px;
+      border-radius: 6px;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      background: #1b202b;
+      color: #f3f4f6;
+      font-size: 9.5px;
+      font-weight: 700;
+      cursor: pointer;
+      padding: 0 4px;
+    }
+
+    .cyd-btn.gold {
+      background: linear-gradient(135deg, #e5c158, #b88b1e);
+      color: #111;
+      border: none;
+    }
+
+    /* SCREEN 3: VINTAGE TELEGRAPH SLIP (320x220) */
+    .slip-wrap {
+      padding: 5px 6px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      height: 100%;
+      gap: 4px;
+    }
+
+    .slip-paper {
+      flex: 1;
+      background: radial-gradient(ellipse at center, var(--paper-center) 0%, var(--paper-mid) 62%, var(--paper-edge) 100%);
+      color: var(--ink);
+      border-radius: 3px;
+      padding: 6px 8px;
+      border: 1px solid #8c6a38;
+      box-shadow: inset 0 0 18px rgba(96, 64, 24, 0.42);
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      overflow: hidden;
+    }
+
+    .slip-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 1px solid #2b2114;
+      padding-bottom: 2px;
+      font-size: 9px;
+      font-weight: 700;
+    }
+
+    .slip-era { font-size: 8.5px; color: #362918; line-height: 1.25; }
+
+    .slip-parties {
+      display: flex;
+      justify-content: space-between;
+      font-size: 9.5px;
+      background: rgba(43, 33, 20, 0.08);
+      border: 1px solid rgba(43, 33, 20, 0.22);
+      padding: 2px 5px;
+      border-radius: 2px;
+    }
+
+    .slip-msg {
+      text-align: center;
+      font-size: 17px;
+      font-weight: 700;
+      padding: 5px 2px;
+      border-top: 1px solid rgba(43, 33, 20, 0.4);
+      border-bottom: 1px solid rgba(43, 33, 20, 0.4);
+      word-break: break-word;
+    }
+
+    .slip-replay-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 8px;
+      color: #3d2e1b;
+    }
+
+    .slip-footer-left {
+      font-size: 7.5px;
+      color: #3a2b18;
+      font-weight: 700;
+    }
+
+    .slip-code {
+      font-family: ui-monospace, Consolas, monospace;
+      font-size: 7.5px;
+      color: #4a3924;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 170px;
+    }
+
+    .replay-badge {
+      font-size: 7.5px;
+      font-weight: 700;
+      color: #14532d;
+    }
+
+    .stamp-mini {
+      position: absolute;
+      right: 6px;
+      bottom: 4px;
+      width: 46px;
+      height: 46px;
+      border-radius: 50%;
+      border: 1.5px solid rgba(143, 29, 29, 0.78);
+      box-shadow: inset 0 0 0 2px rgba(212, 180, 126, 0.7), inset 0 0 0 3px rgba(143, 29, 29, 0.52);
+      color: rgba(143, 29, 29, 0.88);
+      font-size: 5.5px;
+      font-weight: 700;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      transform: rotate(-12deg);
+      line-height: 1.1;
+      text-align: center;
+      pointer-events: none;
+      padding: 2px;
+    }
+
+    .officer-sign-mini {
+      position: absolute;
+      right: 54px;
+      bottom: 2px;
+      width: 116px;
+      text-align: center;
+      pointer-events: none;
+      line-height: 1.05;
+    }
+
+    .officer-sign-sov {
+      font-family: "SOV_300", "pspimpdeedIISM", cursive;
+      font-size: 28px;
+      line-height: 0.9;
+      color: #110f0d;
+      transform: rotate(-5deg);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      padding: 0 2px;
+      margin-bottom: -2px;
+    }
+
+    .officer-sign-role {
+      font-size: 6px;
+      color: #2b2114;
+      border-top: 1px dotted rgba(43, 33, 20, 0.55);
+      padding-top: 1px;
+    }
+
+    /* QR CODE OVERLAY INSIDE 320x240 SCREEN */
+    .qr-overlay {
+      display: none;
+      position: absolute;
+      inset: 20px 0 0 0;
+      background: rgba(7, 8, 10, 0.96);
+      z-index: 20;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 8px;
+      text-align: center;
+    }
+
+    .qr-overlay.open { display: flex; }
+
+    .qr-box {
+      background: #fff;
+      padding: 6px;
+      border-radius: 8px;
+      line-height: 0;
+      box-shadow: 0 0 20px rgba(212, 175, 55, 0.35);
+    }
+
+    .qr-title { font-size: 10px; font-weight: 700; color: var(--gold); }
+    .qr-sub { font-size: 8.5px; color: #cbd5e1; max-width: 280px; line-height: 1.3; }
+
+    /* Mobile Slip Viewer Mode (when opened via QR Code ?slip=1...) */
+    body.qr-viewer-mode {
+      background: #14161b;
+      padding: 16px;
+    }
+    .viewer-card {
+      display: none;
+      width: 100%;
+      max-width: 520px;
+      flex-direction: column;
+      align-items: center;
+      gap: 14px;
+      text-align: center;
+    }
+    body.qr-viewer-mode .dev-toolbar,
+    body.qr-viewer-mode .cyd-board,
+    body.qr-viewer-mode .hw-panel { display: none !important; }
+    body.qr-viewer-mode .viewer-card { display: flex; }
+    .viewer-img {
+      width: 100%;
+      border-radius: 8px;
+      box-shadow: 0 18px 50px rgba(0, 0, 0, 0.65);
+    }
+    .viewer-dl-btn {
+      background: linear-gradient(135deg, #e5c158, #b88b1e);
+      color: #111;
+      border: none;
+      border-radius: 12px;
+      padding: 12px 24px;
+      font-size: 15px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+
+    /* External Physical Button Simulator: EB2F-11M Mushroom Button */
+    .hw-panel {
+      display: flex;
+      align-items: center;
+      gap: 20px;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      padding: 12px 24px;
+      border-radius: 16px;
+    }
+
+    .eb2f-base {
+      width: 96px;
+      height: 96px;
+      border-radius: 50%;
+      background: radial-gradient(circle, #2a2f3a, #14171d);
+      border: 3px solid #4b5563;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6);
+    }
+
+    .eb2f-btn {
+      width: 76px;
+      height: 76px;
+      border-radius: 50%;
+      border: 3px solid #7f1d1d;
+      background: radial-gradient(circle at 35% 30%, #f87171, #dc2626 55%, #991b1b 100%);
+      color: #fff;
+      font-weight: 800;
+      font-size: 11px;
+      cursor: pointer;
+      box-shadow: 0 6px 0 #7f1d1d, 0 10px 20px rgba(0, 0, 0, 0.5);
+      transition: transform 0.04s, box-shadow 0.04s;
+      touch-action: none;
+    }
+
+    .eb2f-btn.pressed {
+      transform: translateY(5px) scale(0.96);
+      box-shadow: 0 1px 0 #7f1d1d, 0 0 24px rgba(239, 68, 68, 0.7);
+    }
+
+    .hw-info { font-size: 12px; line-height: 1.5; color: #cbd5e1; }
+    .hw-info b { color: var(--gold); }
+  </style>
+</head>
+<body>
+
+  <!-- Mobile QR Viewer Mode (shows when visitor scans QR Code) -->
+  <div id="viewerCard" class="viewer-card">
+    <h2 style="margin:0;color:#d4af37;">พิพิธภัณฑ์อัยการไทย - กรมอัยการ</h2>
+    <p style="margin:0;font-size:13px;color:#cbd5e1;">ใบโทรเลขที่ระลึกของคุณพร้อมตราประทับเรียบร้อยแล้ว</p>
+    <img id="viewerImg" class="viewer-img" alt="ใบโทรเลขพิพิธภัณฑ์อัยการไทย" />
+    <button id="btnViewerDownload" class="viewer-dl-btn">💾 บันทึกรูปใบโทรเลขลงมือถือ (PNG)</button>
+  </div>
+
+  <!-- Developer Simulator Controls -->
+  <div class="dev-toolbar">
+    <span><strong>ESP32 CYD (320×240) — พิพิธภัณฑ์อัยการไทย</strong></span>
+    <button id="btnScale1">1x</button>
+    <button id="btnScale2" class="active">2x</button>
+    <label>ทดสอบเวลา:
+      <select id="timeOverride">
+        <option value="live">เวลาจริงตอนนี้</option>
+        <option value="06:00">06:00 — ย่ำรุ่ง</option>
+        <option value="09:15">09:15 — ๓ โมงเช้า ๑๕ นาที</option>
+        <option value="12:00">12:00 — เที่ยงวัน</option>
+        <option value="15:30">15:30 — บ่าย ๓ โมง ๓๐ นาที</option>
+        <option value="18:00">18:00 — ย่ำค่ำ (ยาม ๑)</option>
+        <option value="20:10">20:10 — ๒ ทุ่ม ๑๐ นาที (ยาม ๑)</option>
+        <option value="22:45">22:45 — ๔ ทุ่ม ๔๕ นาที (ยาม ๒)</option>
+        <option value="00:00">00:00 — เที่ยงคืน (สองยาม)</option>
+        <option value="02:20">02:20 — ตี ๒ (ยาม ๓)</option>
+        <option value="04:30">04:30 — ตี ๔ (ยาม ๔)</option>
+      </select>
+    </label>
+    <button id="btnSound" class="active">🔊 เสียง 680Hz</button>
+  </div>
+
+  <!-- Simulated ESP32-2432S028R CYD Board -->
+  <div class="cyd-board">
+    <div class="cyd-label">
+      <span>ESP32-2432S028R (CYD 2.8" ILI9341/ST7789)</span>
+      <span>320×240 LANDSCAPE • TOUCH</span>
+    </div>
+
+    <div class="cyd-viewport-outer">
+      <div class="cyd-screen">
+        <div class="tft-bar">
+          <span class="tft-bar-title">● พิพิธภัณฑ์อัยการไทย • กรมอัยการ</span>
+          <span id="barThaiEra" style="flex-shrink:0">ร.ศ. ๒๔๕</span>
+          <span id="barThaiTime" style="flex-shrink:0">บ่าย ๓ โมง</span>
+        </div>
+
+        <!-- SCREEN 1: SENDER / RECEIVER / MESSAGE + TOUCH KEYBOARD -->
+        <div id="s1" class="tft-screen active">
+          <div class="form-wrap">
+            <div class="field-row focused" data-field="sender">
+              <span class="field-label">ผู้ส่ง:</span>
+              <span id="valSender" class="field-val empty">แตะเพื่อพิมพ์ชื่อผู้ส่ง</span>
+            </div>
+            <div class="field-row" data-field="receiver">
+              <span class="field-label">ผู้รับ:</span>
+              <span id="valReceiver" class="field-val empty">แตะเพื่อพิมพ์ชื่อผู้รับ</span>
+            </div>
+            <div class="field-row" data-field="message">
+              <span class="field-label">ข้อความ:</span>
+              <span id="valMessage" class="field-val empty">แตะเพื่อพิมพ์ข้อความ</span>
+            </div>
+            <div class="suggest-row">
+              <span class="suggest-label">แนะนำ:</span>
+              <div id="suggestChips" class="suggest-chips"></div>
+            </div>
+            <div id="morseMini" class="morse-mini">รหัส: ...</div>
+
+            <div id="touchKb" class="kb-box"></div>
+          </div>
+        </div>
+
+        <!-- SCREEN 2: MORSE KEYING (EB2F-11M) -->
+        <div id="s2" class="tft-screen">
+          <div class="keying-wrap">
+            <div class="route-pill">
+              <span>จาก: <b id="kSender">-</b></span>
+              <span>→</span>
+              <span>ถึง: <b id="kReceiver">-</b></span>
+            </div>
+
+            <div class="pbar"><div id="pbarFill" class="pbar-fill"></div></div>
+
+            <div class="track-box">
+              <div id="trackBelt" class="track-belt"></div>
+              <div class="ptr">▲</div>
+            </div>
+
+            <div id="hintCyd" class="hint-cyd">กดปุ่ม EB2F-11M สั้น = • | ค้าง = —</div>
+
+            <div class="meter-cyd">
+              <div id="meterFill" class="meter-cyd-fill"></div>
+              <div class="meter-cyd-mark"></div>
+            </div>
+
+            <div class="keying-btns">
+              <button id="btnBack" class="cyd-btn">← แก้ข้อความ</button>
+              <button id="btnTouchKey" class="cyd-btn gold">กดเคาะ (จอ)</button>
+              <button id="btnSkip" class="cyd-btn">ดูใบโทรเลข →</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- SCREEN 3: VINTAGE TELEGRAPH SLIP -->
+        <div id="s3" class="tft-screen">
+          <div class="slip-wrap">
+            <div class="slip-paper">
+              <div class="slip-top">
+                <span>พิพิธภัณฑ์อัยการไทย • กรมอัยการ</span>
+                <span id="slipNo">เลขที่ ๐๐๐๑/๐๒๔๕</span>
+              </div>
+              <div id="slipEra" class="slip-era"></div>
+              <div class="slip-parties">
+                <span><strong>ผู้ส่ง:</strong> <span id="rSender"></span></span>
+                <span><strong>ผู้รับ:</strong> <span id="rReceiver"></span></span>
+              </div>
+              <div id="rMessage" class="slip-msg"></div>
+              <div class="slip-replay-bar">
+                <div id="rMorse" class="slip-code"></div>
+                <span id="replayBadge" class="replay-badge"></span>
+              </div>
+              <div class="slip-footer-left">ใบโทรเลขที่ระลึก • พิพิธภัณฑ์อัยการไทย</div>
+              <div class="officer-sign-mini">
+                <div id="rSignText" class="officer-sign-sov">คุณหลวง</div>
+                <div class="officer-sign-role">เจ้าหน้าที่รับส่งโทรเลข</div>
+              </div>
+              <div class="stamp-mini">
+                <span>พิพิธภัณฑ์</span>
+                <span>อัยการไทย</span>
+                <span id="rStampRs">ร.ศ. ๒๔๕</span>
+                <span>ส่งแล้ว</span>
+              </div>
+            </div>
+
+            <div class="keying-btns">
+              <button id="btnReplay" class="cyd-btn">🔊 ทวนเสียง</button>
+              <button id="btnShowQr" class="cyd-btn gold">📱 QR โหลดรูป</button>
+              <button id="btnNew" class="cyd-btn">✉ ฉบับใหม่</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- QR CODE OVERLAY ON 320x240 SCREEN -->
+        <div id="qrOverlay" class="qr-overlay">
+          <div class="qr-title">สแกน QR Code เพื่อดาวน์โหลดใบโทรเลข</div>
+          <div id="qrBox" class="qr-box"></div>
+          <div class="qr-sub">ภาพมีตราประทับ "พิพิธภัณฑ์อัยการไทย • <span id="qrRsLabel"></span> • ส่งแล้ว"</div>
+          <div class="keying-btns" style="width:260px;">
+            <button id="btnDirectPng" class="cyd-btn gold">💾 โหลด PNG (ทดสอบ)</button>
+            <button id="btnCloseQr" class="cyd-btn">✕ ปิด QR</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Physical EB2F-11M Mushroom Momentary Button Simulator -->
+  <div class="hw-panel">
+    <div class="eb2f-base">
+      <button id="eb2fButton" class="eb2f-btn">EB2F-11M<br>เคาะส่ง</button>
+    </div>
+    <div class="hw-info">
+      <div><b>ปุ่มคันเคาะหัวเห็ด EB2F-11M (Momentary กดติด-ปล่อยดับ)</b></div>
+      <div>• กดปุ่มสีแดงนี้ หรือกด <b>Spacebar</b> เพื่อเคาะส่งรหัสมอร์ส (เคาะครบแล้วระบบจะ <b>ทวนเสียงทั้งหมดอัตโนมัติ</b>)</div>
+      <div>• กด <b>📱 QR โหลดรูป</b> เพื่อแสดง QR Code สำหรับสแกนโหลดภาพใบโทรเลขพร้อมตราประทับ</div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. THAI ERA (ร.ศ.), ZODIAC (ปีนักษัตร), AND TRADITIONAL THAI TIME (ยาม/โมง/ทุ่ม)
+    // =========================================================================
+    const THAI_DIGITS = ['๐','๑','๒','๓','๔','๕','๖','๗','๘','๙'];
+    const toThaiNum = (n) => String(n).replace(/\d/g, d => THAI_DIGITS[d]);
+
+    const THAI_DAYS = ['อาทิตย์','จันทร์','อังคาร','พุธ','พฤหัสบดี','ศุกร์','เสาร์'];
+    const THAI_MONTHS_SHORT = ['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.'];
+    const THAI_ZODIAC = ['ชวด','ฉลู','ขาล','เถาะ','มะโรง','มะเส็ง','มะเมีย','มะแม','วอก','ระกา','จอ','กุน'];
+
+    function getThaiEraAndTime(overrideHHMM = 'live', customDate = null) {
+      const now = customDate ? new Date(customDate) : new Date();
+      let h = now.getHours(), m = now.getMinutes();
+      if (overrideHHMM && overrideHHMM !== 'live') {
+        const [oh, om] = overrideHHMM.split(':').map(Number);
+        h = oh; m = om;
+      }
+
+      const adYear = now.getFullYear();
+      const rsYear = adYear - 1781;
+      const zodiac = THAI_ZODIAC[((adYear - 4) % 12 + 12) % 12];
+      const dayName = THAI_DAYS[now.getDay()];
+      const monthShort = THAI_MONTHS_SHORT[now.getMonth()];
+      const dateStr = `วัน${dayName}ที่ ${toThaiNum(now.getDate())} ${monthShort} ร.ศ. ${toThaiNum(rsYear)} ปี${zodiac}`;
+
+      const minText = m === 0 ? '' : ` ${toThaiNum(m)} นาที`;
+      let timeText = '', yamText = '';
+
+      if (h === 6 && m === 0) timeText = 'ย่ำรุ่ง';
+      else if (h >= 6 && h <= 11) timeText = (h === 6 ? 'ย่ำรุ่ง' : `${toThaiNum(h - 6)} โมงเช้า`) + minText;
+      else if (h === 12) timeText = 'เที่ยงวัน' + minText;
+      else if (h >= 13 && h <= 17) timeText = `บ่าย ${toThaiNum(h - 12)} โมง` + minText;
+      else if (h === 18) { timeText = 'ย่ำค่ำ' + minText; yamText = 'ยาม ๑'; }
+      else if (h >= 19 && h <= 20) { timeText = `${toThaiNum(h - 18)} ทุ่ม` + minText; yamText = 'ยาม ๑'; }
+      else if (h >= 21 && h <= 23) { timeText = `${toThaiNum(h - 18)} ทุ่ม` + minText; yamText = 'ยาม ๒'; }
+      else if (h === 0 && m === 0) { timeText = 'เที่ยงคืน'; yamText = 'สองยาม'; }
+      else if (h >= 0 && h <= 2) { timeText = (h === 0 ? 'เที่ยงคืน' : `ตี ${toThaiNum(h)}`) + minText; yamText = 'ยาม ๓'; }
+      else { timeText = `ตี ${toThaiNum(h)}` + minText; yamText = (h === 3 && m === 0) ? 'สามยาม' : 'ยาม ๔'; }
+
+      return {
+        rsYear,
+        rsText: `ร.ศ. ${toThaiNum(rsYear)}`,
+        zodiac: `ปี${zodiac}`,
+        dateStr,
+        shortTime: yamText || timeText,
+        fullTime: yamText ? `${yamText} (${timeText})` : timeText
+      };
+    }
+
+    // =========================================================================
+    // 2. THAI & ENGLISH MORSE TABLE
+    // =========================================================================
+    const MORSE_MAP = {
+      'A':'.-','B':'-...','C':'-.-.','D':'-..','E':'.','F':'..-.','G':'--.','H':'....','I':'..','J':'.---',
+      'K':'-.-','L':'.-..','M':'--','N':'-.','O':'---','P':'.--.','Q':'--.-','R':'.-.','S':'...','T':'-',
+      'U':'..-','V':'...-','W':'.--','X':'-..-','Y':'-.--','Z':'--..',
+      '0':'-----','1':'.----','2':'..---','3':'...--','4':'....-','5':'.....','6':'-....','7':'--...','8':'---..','9':'----.',
+      'ก':'--.','ข':'-.-.','ฃ':'-.-.','ค':'-.-','ฅ':'-.-','ฆ':'-.-','ง':'-.-..','จ':'-..-.','ฉ':'----','ช':'-..-',
+      'ซ':'--..','ฌ':'-..-','ญ':'.---','ฎ':'-..','ฏ':'-.-.','ฐ':'-..-.','ฑ':'-..','ฒ':'-..','ณ':'-.','ด':'-..',
+      'ต':'-','ถ':'-.-..','ท':'-..-','ธ':'-..-','น':'-.','บ':'-...','ป':'.--.','ผ':'--.-','ฝ':'-.-.-','พ':'.--..',
+      'ฟ':'..-.','ภ':'.--..','ม':'--','ย':'-.--','ร':'.-.','ล':'.-..','ว':'.--','ศ':'...','ษ':'...','ส':'...',
+      'ห':'....','ฬ':'.-..','อ':'-...-','ฮ':'--.--',
+      'ะ':'.-...','ั':'.--.-','า':'.-','ำ':'...-.','ิ':'..-..','ี':'..','ึ':'..--.','ื':'..--','ุ':'..-.-','ู':'---.',
+      'เ':'.','แ':'.-.-','โ':'---','ใ':'.-..-','ไ':'.-..-','ฤ':'.-.--','ๆ':'-.-.-','็':'---..',
+      '่':'..-','้':'...-','๊':'--...','๋':'.-.-.','์':'--..-'
+    };
+
+    const DOT_DASH_MS = 210;
+
+    // =========================================================================
+    // 3. AUDIO ENGINE + FULL MORSE REPLAY
+    // =========================================================================
+    let audioCtx = null, osc = null, gain = null, soundOn = true;
+    let replayCancelToken = 0;
+
+    function ensureAudio() {
+      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+    }
+
+    function startTone() {
+      if (!soundOn) return;
+      ensureAudio();
+      stopTone();
+      osc = audioCtx.createOscillator();
+      gain = audioCtx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(680, audioCtx.currentTime);
+      gain.gain.setValueAtTime(0.0001, audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.28, audioCtx.currentTime + 0.006);
+      osc.connect(gain); gain.connect(audioCtx.destination);
+      osc.start();
+    }
+
+    function stopTone() {
+      if (gain && audioCtx) {
+        const t = audioCtx.currentTime;
+        gain.gain.cancelScheduledValues(t);
+        gain.gain.setValueAtTime(Math.max(gain.gain.value, 0.0001), t);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.008);
+        const o = osc;
+        setTimeout(() => { try { o && o.stop(); } catch {} }, 18);
+      }
+      osc = null; gain = null;
+    }
+
+    function buzzErr() {
+      if (!soundOn) return;
+      ensureAudio();
+      const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+      o.type = 'sawtooth'; o.frequency.setValueAtTime(160, audioCtx.currentTime);
+      g.gain.setValueAtTime(0.12, audioCtx.currentTime);
+      g.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + 0.13);
+      o.connect(g); g.connect(audioCtx.destination);
+      o.start(); o.stop(audioCtx.currentTime + 0.14);
+    }
+
+    const waitMs = (ms) => new Promise(r => setTimeout(r, ms));
+
+    async function replayAllMorse(sequenceList) {
+      const myToken = ++replayCancelToken;
+      const badge = document.getElementById('replayBadge');
+      if (!sequenceList.length) return;
+      badge.textContent = '🔊 กำลังทวนสัญญาณ...';
+
+      for (let i = 0; i < sequenceList.length; i++) {
+        if (myToken !== replayCancelToken) { stopTone(); return; }
+        const code = sequenceList[i].code;
+        for (let j = 0; j < code.length; j++) {
+          if (myToken !== replayCancelToken) { stopTone(); return; }
+          startTone();
+          await waitMs(code[j] === '.' ? 90 : 250);
+          stopTone();
+          await waitMs(75);
+        }
+        await waitMs(170);
+      }
+
+      if (myToken === replayCancelToken) {
+        badge.textContent = '✓ ทวนสัญญาณครบแล้ว';
+      }
+    }
+
+    function stopReplay() {
+      replayCancelToken++;
+      stopTone();
+      const badge = document.getElementById('replayBadge');
+      if (badge) badge.textContent = '';
+    }
+
+    // =========================================================================
+    // 4. PROCEDURAL HARD-TO-READ CALLIGRAPHIC SIGNATURE (DERIVED FROM ผู้ส่ง)
+    // =========================================================================
+    function buildSignatureFromSender(senderStr) {
+      const name = (senderStr || 'อัยการ').trim();
+      // Deterministic PRNG seeded by sender's Thai/English characters
+      let seed = 2166136261;
+      for (let i = 0; i < name.length; i++) {
+        seed ^= name.charCodeAt(i);
+        seed = Math.imul(seed, 16777619);
+      }
+      const rand = () => {
+        seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+        return seed / 4294967296;
+      };
+
+      // 1) Main dramatic cursive signature stroke (tall initial loop + rapid tangled loops)
+      let x = 14 + rand() * 8;
+      let y = 34 + (rand() - 0.5) * 6;
+      const startX = x;
+      let mainPath = `M ${x.toFixed(1)} ${y.toFixed(1)} `;
+
+      // Tall dramatic initial capital loop (เอกลักษณ์ลายเซ็นข้าราชการไทย)
+      const peakX = x + 10 + rand() * 14;
+      const peakY = 4 + rand() * 7;
+      const dropX = x + 6 + rand() * 10;
+      const dropY = 38 + rand() * 8;
+      mainPath += `C ${(x - 10).toFixed(1)} ${(peakY + 4).toFixed(1)}, ${(peakX + 12).toFixed(1)} ${(peakY - 2).toFixed(1)}, ${peakX.toFixed(1)} ${peakY.toFixed(1)} `;
+      mainPath += `C ${(peakX - 10).toFixed(1)} ${(peakY + 14).toFixed(1)}, ${(dropX - 8).toFixed(1)} ${(dropY + 4).toFixed(1)}, ${(dropX + 12).toFixed(1)} ${(28 + rand() * 8).toFixed(1)} `;
+
+      x = dropX + 12;
+      y = 28 + rand() * 8;
+
+      // Rapid illegible cursive scribble loops driven by sender length & chars
+      const strokes = Math.min(13, Math.max(7, name.length + 4));
+      for (let i = 0; i < strokes; i++) {
+        const chCode = name.charCodeAt(i % name.length);
+        const stepX = (118 / strokes) * (0.75 + rand() * 0.5);
+        const isTall = (chCode % 4 === 0) || (i === Math.floor(strokes * 0.45));
+        const isLow = (chCode % 5 === 1);
+
+        const c1x = x + stepX * (0.1 + rand() * 0.5);
+        const c1y = isTall ? (6 + rand() * 10) : (16 + rand() * 12);
+        const c2x = x + stepX * (0.5 + rand() * 0.5);
+        const c2y = isLow ? (42 + rand() * 10) : (28 + rand() * 12);
+
+        const nx = Math.min(162, x + stepX);
+        const ny = 24 + (rand() - 0.5) * 14;
+        mainPath += `C ${c1x.toFixed(1)} ${c1y.toFixed(1)}, ${c2x.toFixed(1)} ${c2y.toFixed(1)}, ${nx.toFixed(1)} ${ny.toFixed(1)} `;
+
+        // Occasional tight cursive back-loop
+        if (rand() > 0.58 && nx < 148) {
+          const lx = nx - 5 - rand() * 6;
+          const ly = ny - 8 - rand() * 10;
+          mainPath += `Q ${lx.toFixed(1)} ${ly.toFixed(1)}, ${(nx + 4).toFixed(1)} ${(ny + 2).toFixed(1)} `;
+          x = nx + 4;
+        } else {
+          x = nx;
+        }
+        y = ny;
+      }
+
+      // Sweeping sharp exit tail
+      mainPath += `Q ${(x + 12).toFixed(1)} ${(y - 10).toFixed(1)}, ${Math.min(174, x + 22).toFixed(1)} ${(16 + rand() * 10).toFixed(1)}`;
+
+      // 2) Bold underline flourish + optional dot/slash
+      const uY = 44 + rand() * 6;
+      const flourishPath =
+        `M ${(startX + 4).toFixed(1)} ${(uY + 3).toFixed(1)} ` +
+        `Q ${(88 + (rand() - 0.5) * 20).toFixed(1)} ${(uY - 8).toFixed(1)}, ${(164 + rand() * 8).toFixed(1)} ${(uY - 2).toFixed(1)}`;
+
+      return { mainPath, flourishPath };
+    }
+
+    function drawSignatureOnCanvas(ctx, sig, x, y, scaleX, scaleY) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.scale(scaleX, scaleY);
+      ctx.strokeStyle = '#110f0d'; // หมึกดำเข้ม
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.lineWidth = 2.4;
+      ctx.stroke(new Path2D(sig.mainPath));
+      ctx.lineWidth = 1.6;
+      ctx.stroke(new Path2D(sig.flourishPath));
+      ctx.restore();
+    }
+
+    // =========================================================================
+    // 4B. HIGH-RES VINTAGE SLIP PNG RENDERER (ท. 102 AGED PAPER + STAMP + SIGN)
+    // =========================================================================
+    function renderSlipCanvas(data) {
+      const c = document.createElement('canvas');
+      c.width = 960;
+      c.height = 580;
+      const ctx = c.getContext('2d');
+      const FONT = '"pspimpdeedIISM", "Sarabun", "Noto Sans Thai", sans-serif';
+      const sig = buildSignatureFromSender(data.sender);
+
+      // Aged antique Thai telegraph paper (ท. 102 kraft/parchment gradient)
+      const grad = ctx.createRadialGradient(c.width / 2, c.height / 2, 80, c.width / 2, c.height / 2, 580);
+      grad.addColorStop(0, '#dfc799');
+      grad.addColorStop(0.62, '#ceb07b');
+      grad.addColorStop(1, '#ae874c');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, c.width, c.height);
+
+      // Subtle aged paper grain texture
+      for (let i = 0; i < 1600; i++) {
+        const gx = (i * 73) % c.width;
+        const gy = (i * 137) % c.height;
+        ctx.fillStyle = (i % 2 === 0) ? 'rgba(92, 62, 24, 0.055)' : 'rgba(255, 244, 214, 0.055)';
+        ctx.fillRect(gx, gy, 2, 2);
+      }
+
+      // Aged dark border frame
+      ctx.strokeStyle = '#6f5228';
+      ctx.lineWidth = 4;
+      ctx.strokeRect(20, 20, c.width - 40, c.height - 40);
+      ctx.strokeStyle = 'rgba(65, 46, 20, 0.55)';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(28, 28, c.width - 56, c.height - 56);
+
+      // Header: พิพิธภัณฑ์อัยการไทย • กรมอัยการ  |  เลขที่ xxxx/xxxx
+      ctx.fillStyle = '#231a10';
+      ctx.font = `bold 34px ${FONT}`;
+      ctx.textAlign = 'left';
+      ctx.fillText('พิพิธภัณฑ์อัยการไทย • กรมอัยการ', 52, 80);
+
+      ctx.font = `bold 26px ${FONT}`;
+      ctx.fillStyle = '#2e2214';
+      ctx.textAlign = 'right';
+      ctx.fillText(data.serial, c.width - 52, 78);
+
+      ctx.strokeStyle = '#2b2114';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(52, 98);
+      ctx.lineTo(c.width - 52, 98);
+      ctx.stroke();
+
+      // Thai Era & Traditional Time
+      ctx.textAlign = 'left';
+      ctx.font = `24px ${FONT}`;
+      ctx.fillStyle = '#362918';
+      ctx.fillText(`${data.dateStr}   •   เวลา ${data.fullTime}`, 52, 136);
+
+      // Sender & Receiver ruled box (style ท. 102)
+      ctx.fillStyle = 'rgba(43, 33, 20, 0.06)';
+      ctx.fillRect(52, 152, c.width - 104, 48);
+      ctx.strokeStyle = 'rgba(43, 33, 20, 0.45)';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(52, 152, c.width - 104, 48);
+
+      ctx.fillStyle = '#231a10';
+      ctx.font = `bold 27px ${FONT}`;
+      ctx.fillText(`ผู้ส่ง: ${data.sender}`, 68, 185);
+      ctx.fillText(`ผู้รับ: ${data.receiver}`, c.width / 2 + 12, 185);
+
+      // Classic horizontal telegraph ruled lines in message area
+      ctx.strokeStyle = 'rgba(43, 33, 20, 0.25)';
+      ctx.lineWidth = 1;
+      for (let ry = 235; ry <= 385; ry += 38) {
+        ctx.beginPath();
+        ctx.moveTo(52, ry);
+        ctx.lineTo(c.width - 52, ry);
+        ctx.stroke();
+      }
+
+      // Main Message
+      ctx.fillStyle = '#1e160d';
+      ctx.textAlign = 'center';
+      ctx.font = `bold 64px ${FONT}`;
+      ctx.fillText(data.message, c.width / 2, 326);
+
+      // Morse Code line
+      ctx.font = '20px ui-monospace, Consolas, monospace';
+      ctx.fillStyle = '#473620';
+      ctx.fillText(data.morse.slice(0, 48), c.width / 2, 424);
+
+      // Bottom-left footer: ใบโทรเลขที่ระลึก • พิพิธภัณฑ์อัยการไทย
+      ctx.textAlign = 'left';
+      ctx.font = `bold 22px ${FONT}`;
+      ctx.fillStyle = '#332515';
+      ctx.fillText('ใบโทรเลขที่ระลึก • พิพิธภัณฑ์อัยการไทย', 52, 526);
+
+      // OFFICER SIGNATURE (LEFT OF STAMP) — SOV_300 BLACK INK FROM ผู้ส่ง
+      const signCenterX = c.width - 345;
+      ctx.save();
+      ctx.translate(signCenterX, c.height - 92);
+      ctx.rotate(-0.08);
+      ctx.fillStyle = '#110f0d'; // หมึกดำ
+      ctx.textAlign = 'center';
+      ctx.font = '90px "SOV_300", "pspimpdeedIISM", cursive';
+      ctx.fillText(data.sender || 'อัยการ', 0, 0, 250);
+      ctx.restore();
+
+      // Signature dotted line
+      ctx.save();
+      ctx.setLineDash([4, 4]);
+      ctx.strokeStyle = 'rgba(43, 33, 20, 0.55)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(signCenterX - 122, c.height - 74);
+      ctx.lineTo(signCenterX + 122, c.height - 74);
+      ctx.stroke();
+      ctx.restore();
+
+      ctx.fillStyle = '#231a10';
+      ctx.textAlign = 'center';
+      ctx.font = `bold 21px ${FONT}`;
+      ctx.fillText('เจ้าหน้าที่รับส่งโทรเลข', signCenterX, c.height - 48);
+
+      // OFFICIAL CIRCULAR POSTMARK STAMP (BOTTOM-RIGHT CORNER)
+      ctx.save();
+      ctx.translate(c.width - 122, c.height - 106);
+      ctx.rotate(-0.18);
+
+      ctx.strokeStyle = 'rgba(143, 29, 29, 0.85)';
+      ctx.lineWidth = 3.8;
+      ctx.beginPath(); ctx.arc(0, 0, 72, 0, Math.PI * 2); ctx.stroke();
+
+      ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.arc(0, 0, 63, 0, Math.PI * 2); ctx.stroke();
+
+      ctx.beginPath(); ctx.moveTo(-57, -15); ctx.lineTo(57, -15); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(-57, 17); ctx.lineTo(57, 17); ctx.stroke();
+
+      ctx.fillStyle = 'rgba(143, 29, 29, 0.9)';
+      ctx.textAlign = 'center';
+      ctx.font = `bold 15px ${FONT}`;
+      ctx.fillText('พิพิธภัณฑ์อัยการไทย', 0, -26);
+
+      ctx.font = `bold 24px ${FONT}`;
+      ctx.fillText(data.rsText, 0, 8);
+
+      ctx.font = `bold 20px ${FONT}`;
+      ctx.fillText('ส่งแล้ว', 0, 41);
+      ctx.restore();
+
+      return c;
+    }
+
+    // =========================================================================
+    // 5. CHECK IF OPENED IN QR VIEWER MODE (?slip=1&...)
+    // รองรับทั้งรูปแบบเต็ม (no,from,to,msg,morse,date,time,rs) และรูปแบบย่อจาก ESP32 (n,ts,f,t,m)
+    // =========================================================================
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('slip') === '1') {
+      document.body.classList.add('qr-viewer-mode');
+      const tsParam = parseInt(params.get('ts') || '0', 10);
+      const era = getThaiEraAndTime('live', tsParam > 0 ? new Date(tsParam * 1000) : null);
+      const msgVal = params.get('msg') || params.get('m') || '';
+      const seqNum = parseInt(params.get('n') || '0', 10);
+      const computedSerial = seqNum > 0
+        ? `เลขที่ ${toThaiNum(String(seqNum).padStart(4, '0'))}/${toThaiNum(String(era.rsYear).padStart(4, '0'))}`
+        : `เลขที่ ๐๐๐๑/${toThaiNum(String(era.rsYear).padStart(4, '0'))}`;
+      const computedMorse = Array.from(msgVal.trim())
+        .map(ch => MORSE_MAP[ch.toUpperCase()])
+        .filter(Boolean)
+        .map(c => c.replace(/\./g, '•').replace(/-/g, '—'))
+        .join(' ');
+
+      const slipData = {
+        serial: params.get('no') || computedSerial,
+        sender: params.get('from') || params.get('f') || 'ไม่ระบุ',
+        receiver: params.get('to') || params.get('t') || 'ไม่ระบุ',
+        message: msgVal,
+        morse: params.get('morse') || computedMorse,
+        dateStr: params.get('date') || era.dateStr,
+        fullTime: params.get('time') || era.fullTime,
+        rsText: params.get('rs') || era.rsText,
+        officerIdx: parseInt(params.get('off') || '0', 10)
+      };
+
+      (async () => {
+        if (document.fonts) {
+          try {
+            await Promise.all([
+              document.fonts.load('bold 34px "pspimpdeedIISM"'),
+              document.fonts.load('90px "SOV_300"')
+            ]);
+            await document.fonts.ready;
+          } catch (_) {}
+        }
+        const canvas = renderSlipCanvas(slipData);
+        const dataUrl = canvas.toDataURL('image/png');
+        document.getElementById('viewerImg').src = dataUrl;
+        document.getElementById('btnViewerDownload').onclick = () => {
+          const a = document.createElement('a');
+          a.download = `telegraph-oag-${Date.now()}.png`;
+          a.href = dataUrl;
+          a.click();
+        };
+      })();
+    }
+
+    // =========================================================================
+    // 6. BUILT-IN 320px TOUCH KEYBOARD
+    // =========================================================================
+    const KB_PAGES = [
+      [['ก','ข','ค','ง','จ','ฉ','ช','ซ','ด','ต'],
+       ['ถ','ท','ธ','น','บ','ป','ผ','ฝ','พ','ฟ'],
+       ['ภ','ม','ย','ร','ล','ว','ศ','ส','ห','อ']],
+      [['ะ','ั','า','ำ','ิ','ี','ึ','ื','ุ','ู'],
+       ['เ','แ','โ','ใ','ไ','่','้','๊','๋','์'],
+       ['ญ','ณ','ฎ','ฏ','ฐ','ฑ','ฒ','ฬ','ฮ','ๆ']],
+      [['Q','W','E','R','T','Y','U','I','O','P'],
+       ['A','S','D','F','G','H','J','K','L','0'],
+       ['Z','X','C','V','B','N','M','1','2','3']]
+    ];
+
+    let kbPage = 0;
+    const fields = { sender: '', receiver: '', message: '' };
+    let activeField = 'sender';
+    let lastSlipData = null;
+
+    const SUGGESTED_MESSAGES = ['สวัสดีปีใหม่', 'คิดถึง', 'สวัสดี', 'โชคดี', 'รักนะ', 'สบายดี'];
+
+    const valSender = document.getElementById('valSender');
+    const valReceiver = document.getElementById('valReceiver');
+    const valMessage = document.getElementById('valMessage');
+    const morseMini = document.getElementById('morseMini');
+    const touchKb = document.getElementById('touchKb');
+    const suggestChips = document.getElementById('suggestChips');
+
+    function renderSuggestions() {
+      suggestChips.innerHTML = '';
+      for (const txt of SUGGESTED_MESSAGES) {
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        chip.className = 'suggest-chip' + (fields.message === txt ? ' active' : '');
+        chip.textContent = txt;
+        chip.onclick = () => {
+          fields.message = txt;
+          activeField = 'message';
+          refreshForm();
+        };
+        suggestChips.appendChild(chip);
+      }
+    }
+
+    function encodeText(str) {
+      const out = [];
+      for (const raw of Array.from(str.trim())) {
+        const up = raw.toUpperCase();
+        if (MORSE_MAP[up]) out.push({ char: raw, code: MORSE_MAP[up], st: Array(MORSE_MAP[up].length).fill('p') });
+      }
+      return out;
+    }
+
+    function refreshForm() {
+      valSender.textContent = fields.sender || 'แตะเพื่อพิมพ์ชื่อผู้ส่ง';
+      valSender.classList.toggle('empty', !fields.sender);
+      valReceiver.textContent = fields.receiver || 'แตะเพื่อพิมพ์ชื่อผู้รับ';
+      valReceiver.classList.toggle('empty', !fields.receiver);
+      valMessage.textContent = fields.message || 'แตะเพื่อพิมพ์ข้อความ';
+      valMessage.classList.toggle('empty', !fields.message);
+      document.querySelectorAll('.field-row').forEach(r => r.classList.toggle('focused', r.dataset.field === activeField));
+      const enc = encodeText(fields.message);
+      morseMini.textContent = enc.length
+        ? 'รหัส: ' + enc.map(x => x.code.replace(/\./g,'•').replace(/-/g,'—')).join(' ')
+        : 'รหัส: (กรุณาพิมพ์ข้อความ หรือเลือกคำแนะนำด้านบน)';
+      renderSuggestions();
+    }
+
+    function renderKeyboard() {
+      touchKb.innerHTML = '';
+      for (const row of KB_PAGES[kbPage]) {
+        const r = document.createElement('div'); r.className = 'kb-row';
+        for (const ch of row) {
+          const b = document.createElement('button'); b.className = 'kb-key'; b.textContent = ch;
+          b.onclick = () => { if (fields[activeField].length < 18) { fields[activeField] += ch; refreshForm(); } };
+          r.appendChild(b);
+        }
+        touchKb.appendChild(r);
+      }
+      const ctrl = document.createElement('div'); ctrl.className = 'kb-row';
+      const bMode = document.createElement('button'); bMode.className = 'kb-key fn'; bMode.style.flex = '1.8';
+      bMode.textContent = kbPage === 0 ? 'สระ/วรรณยุกต์' : kbPage === 1 ? 'ABC/123' : 'ก-ฮ';
+      bMode.onclick = () => { kbPage = (kbPage + 1) % 3; renderKeyboard(); };
+      const bSpace = document.createElement('button'); bSpace.className = 'kb-key'; bSpace.style.flex = '1.6';
+      bSpace.textContent = 'เว้นวรรค'; bSpace.onclick = () => { fields[activeField] += ' '; refreshForm(); };
+      const bDel = document.createElement('button'); bDel.className = 'kb-key fn'; bDel.style.flex = '1.2';
+      bDel.textContent = '⌫ ลบ';
+      bDel.onclick = () => { const a = Array.from(fields[activeField]); a.pop(); fields[activeField] = a.join(''); refreshForm(); };
+      const bGo = document.createElement('button'); bGo.className = 'kb-key go'; bGo.style.flex = '2';
+      bGo.textContent = 'เคาะส่ง →'; bGo.onclick = startKeying;
+      ctrl.append(bMode, bSpace, bDel, bGo);
+      touchKb.appendChild(ctrl);
+    }
+
+    document.querySelectorAll('.field-row').forEach(r => { r.onclick = () => { activeField = r.dataset.field; refreshForm(); }; });
+
+    window.addEventListener('keydown', (e) => {
+      if (document.getElementById('s1').classList.contains('active')) {
+        if (e.key === 'Backspace') { const a = Array.from(fields[activeField]); a.pop(); fields[activeField] = a.join(''); refreshForm(); }
+        else if (e.key === 'Enter') startKeying();
+        else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey) {
+          if (fields[activeField].length < 18) { fields[activeField] += e.key; refreshForm(); }
+        }
+      }
+    });
+
+    // =========================================================================
+    // 7. SCREEN 2: MORSE KEYING GAME
+    // =========================================================================
+    let seq = [], cIdx = 0, sIdx = 0, totalS = 0, doneS = 0;
+    let pressing = false, pressT0 = 0, rafId = null;
+
+    // รันเลขใบอัตโนมัติ (จำค่าล่าสุดใน localStorage)
+    function nextSlipSerial(rsYear) {
+      let n = parseInt(localStorage.getItem('oag_telegraph_seq') || '0', 10) + 1;
+      localStorage.setItem('oag_telegraph_seq', String(n));
+      const slipPart = toThaiNum(String(n).padStart(4, '0'));
+      const rsPart = toThaiNum(String(rsYear).padStart(4, '0'));
+      return `เลขที่ ${slipPart}/${rsPart}`;
+    }
+
+    const trackBelt = document.getElementById('trackBelt');
+    const pbarFill = document.getElementById('pbarFill');
+    const hintCyd = document.getElementById('hintCyd');
+    const meterFill = document.getElementById('meterFill');
+    const eb2fButton = document.getElementById('eb2fButton');
+
+    function showScreen(id) {
+      if (id !== 's3') stopReplay();
+      document.getElementById('qrOverlay').classList.remove('open');
+      ['s1','s2','s3'].forEach(x => document.getElementById(x).classList.toggle('active', x === id));
+    }
+
+    function startKeying() {
+      seq = encodeText(fields.message);
+      if (!seq.length) {
+        activeField = 'message';
+        refreshForm();
+        morseMini.style.color = '#f87171';
+        setTimeout(() => { morseMini.style.color = ''; }, 900);
+        return;
+      }
+      cIdx = 0; sIdx = 0; doneS = 0;
+      totalS = seq.reduce((a, b) => a + b.code.length, 0);
+      document.getElementById('kSender').textContent = fields.sender || 'ไม่ระบุ';
+      document.getElementById('kReceiver').textContent = fields.receiver || 'ไม่ระบุ';
+      showScreen('s2');
+      buildTrack();
+    }
+
+    function buildTrack() {
+      trackBelt.innerHTML = '';
+      seq.forEach((it, i) => {
+        const d = document.createElement('div'); d.className = 'c-blk'; d.id = `cb-${i}`;
+        d.innerHTML = `<div class="g">${it.char}</div><div class="syms">` +
+          Array.from(it.code).map((c, j) => `<span id="sy-${i}-${j}" class="s ${c==='.'?'dot':'dash'}"></span>`).join('') + `</div>`;
+        trackBelt.appendChild(d);
+      });
+      updateTrack();
+    }
+
+    function updateTrack() {
+      seq.forEach((it, i) => {
+        const b = document.getElementById(`cb-${i}`); if (!b) return;
+        b.classList.toggle('cur', i === cIdx);
+        b.classList.toggle('done', i < cIdx);
+        for (let j = 0; j < it.code.length; j++) {
+          const el = document.getElementById(`sy-${i}-${j}`);
+          el.classList.remove('act','hit','miss');
+          if (it.st[j] === 'h') el.classList.add('hit');
+          if (it.st[j] === 'm') el.classList.add('miss');
+          if (i === cIdx && j === sIdx) el.classList.add('act');
+        }
+      });
+      const cur = document.getElementById(`cb-${cIdx}`);
+      if (cur) trackBelt.style.transform = `translateX(${-(cur.offsetLeft + cur.offsetWidth / 2)}px)`;
+      pbarFill.style.width = `${totalS ? Math.round((doneS / totalS) * 100) : 0}%`;
+
+      if (cIdx < seq.length) {
+        const exp = seq[cIdx].code[sIdx];
+        hintCyd.innerHTML = exp === '.'
+          ? `ตัว "${seq[cIdx].char}" → กดสั้น <b style="color:#d4af37">จุด (•)</b>`
+          : `ตัว "${seq[cIdx].char}" → กดค้าง <b style="color:#22c55e">ขีด (—)</b>`;
+      }
+    }
+
+    function keyDown() {
+      if (!document.getElementById('s2').classList.contains('active') || pressing || cIdx >= seq.length) return;
+      pressing = true; pressT0 = performance.now();
+      eb2fButton.classList.add('pressed'); startTone();
+      const step = () => {
+        if (!pressing) return;
+        const dt = performance.now() - pressT0;
+        meterFill.style.width = `${Math.min(100, (dt / 480) * 100)}%`;
+        meterFill.style.background = dt >= DOT_DASH_MS ? '#22c55e' : '#d4af37';
+        rafId = requestAnimationFrame(step);
+      };
+      rafId = requestAnimationFrame(step);
+    }
+
+    function keyUp() {
+      if (!pressing) return;
+      pressing = false; cancelAnimationFrame(rafId);
+      eb2fButton.classList.remove('pressed'); stopTone();
+      const dt = performance.now() - pressT0;
+      meterFill.style.width = '0%';
+      if (cIdx >= seq.length) return;
+
+      const got = dt >= DOT_DASH_MS ? '-' : '.';
+      const exp = seq[cIdx].code[sIdx];
+
+      if (got === exp) {
+        seq[cIdx].st[sIdx] = 'h'; doneS++; sIdx++;
+        if (sIdx >= seq[cIdx].code.length) { cIdx++; sIdx = 0; }
+        updateTrack();
+        if (cIdx >= seq.length) setTimeout(() => showSlip(true), 300);
+      } else {
+        seq[cIdx].st[sIdx] = 'm'; buzzErr(); updateTrack();
+        hintCyd.innerHTML = exp === '.'
+          ? `<span style="color:#ef4444">ยาวไปนิด!</span> ลองกดสั้น (•)`
+          : `<span style="color:#ef4444">สั้นไปนิด!</span> ลองกดค้าง (—)`;
+      }
+    }
+
+    [eb2fButton, document.getElementById('btnTouchKey')].forEach(btn => {
+      btn.addEventListener('pointerdown', (e) => { e.preventDefault(); keyDown(); });
+      btn.addEventListener('pointerup', (e) => { e.preventDefault(); keyUp(); });
+      btn.addEventListener('pointerleave', () => { if (pressing) keyUp(); });
+    });
+
+    window.addEventListener('keydown', (e) => {
+      if (e.code === 'Space' && !e.repeat && document.getElementById('s2').classList.contains('active')) {
+        e.preventDefault(); keyDown();
+      }
+    });
+    window.addEventListener('keyup', (e) => {
+      if (e.code === 'Space' && document.getElementById('s2').classList.contains('active')) {
+        e.preventDefault(); keyUp();
+      }
+    });
+
+    // =========================================================================
+    // 8. SCREEN 3: SLIP + AUTO FULL MORSE REPLAY + QR CODE MODAL
+    // =========================================================================
+    function showSlip(autoReplay = true) {
+      const era = getThaiEraAndTime(document.getElementById('timeOverride').value);
+      const serial = nextSlipSerial(era.rsYear);
+      const morseStr = seq.map(x => x.code.replace(/\./g,'•').replace(/-/g,'—')).join(' ');
+      const senderVal = fields.sender || 'ไม่ระบุ';
+      const sig = buildSignatureFromSender(senderVal);
+
+      lastSlipData = {
+        serial,
+        sender: senderVal,
+        receiver: fields.receiver || 'ไม่ระบุ',
+        message: fields.message.trim(),
+        morse: morseStr,
+        dateStr: era.dateStr,
+        fullTime: era.fullTime,
+        rsText: era.rsText
+      };
+
+      document.getElementById('slipNo').textContent = serial;
+      document.getElementById('slipEra').textContent = `${era.dateStr} • เวลา ${era.fullTime}`;
+      document.getElementById('rSender').textContent = lastSlipData.sender;
+      document.getElementById('rReceiver').textContent = lastSlipData.receiver;
+      document.getElementById('rMessage').textContent = lastSlipData.message;
+      document.getElementById('rMorse').textContent = morseStr;
+      document.getElementById('rStampRs').textContent = era.rsText;
+      document.getElementById('rSignText').textContent = senderVal;
+      document.getElementById('replayBadge').textContent = '';
+
+      showScreen('s3');
+      if (autoReplay) {
+        setTimeout(() => replayAllMorse(seq), 350);
+      }
+    }
+
+    function openQrModal() {
+      if (!lastSlipData) return;
+      const baseUrl = window.location.protocol.startsWith('http')
+        ? (window.location.origin + window.location.pathname)
+        : 'http://192.168.4.1/'; // ESP32 CYD Wi-Fi AP default URL
+
+      const q = new URLSearchParams({
+        slip: '1',
+        no: lastSlipData.serial,
+        from: lastSlipData.sender,
+        to: lastSlipData.receiver,
+        msg: lastSlipData.message,
+        morse: lastSlipData.morse,
+        date: lastSlipData.dateStr,
+        time: lastSlipData.fullTime,
+        rs: lastSlipData.rsText,
+        off: String(lastSlipData.officerIdx ?? 0)
+      });
+
+      const fullUrl = `${baseUrl}?${q.toString()}`;
+      const qrBox = document.getElementById('qrBox');
+      qrBox.innerHTML = '';
+
+      if (typeof qrcode === 'function') {
+        const qr = qrcode(0, 'M');
+        qr.addData(fullUrl);
+        qr.make();
+        qrBox.innerHTML = qr.createSvgTag({ cellSize: 2, margin: 2, scalable: true });
+        const svg = qrBox.querySelector('svg');
+        if (svg) { svg.style.width = '112px'; svg.style.height = '112px'; }
+      } else {
+        qrBox.textContent = 'QR Lib Error';
+      }
+
+      document.getElementById('qrRsLabel').textContent = lastSlipData.rsText;
+      document.getElementById('qrOverlay').classList.add('open');
+    }
+
+    document.getElementById('btnReplay').onclick = () => replayAllMorse(seq);
+    document.getElementById('btnShowQr').onclick = openQrModal;
+    document.getElementById('btnCloseQr').onclick = () => document.getElementById('qrOverlay').classList.remove('open');
+    document.getElementById('btnDirectPng').onclick = async () => {
+      if (!lastSlipData) return;
+      if (document.fonts && document.fonts.ready) await document.fonts.ready;
+      const canvas = renderSlipCanvas(lastSlipData);
+      const a = document.createElement('a');
+      a.download = `telegraph-oag-${Date.now()}.png`;
+      a.href = canvas.toDataURL('image/png');
+      a.click();
+    };
+
+    // =========================================================================
+    // 9. TOOLBAR & CLOCK UPDATE
+    // =========================================================================
+    function updateClockBar() {
+      const era = getThaiEraAndTime(document.getElementById('timeOverride').value);
+      document.getElementById('barThaiEra').textContent = `${era.rsText} ${era.zodiac}`;
+      document.getElementById('barThaiTime').textContent = era.shortTime;
+    }
+
+    document.getElementById('timeOverride').onchange = updateClockBar;
+    document.getElementById('btnBack').onclick = () => showScreen('s1');
+    document.getElementById('btnSkip').onclick = () => showSlip(true);
+    document.getElementById('btnNew').onclick = () => {
+      fields.sender = '';
+      fields.receiver = '';
+      fields.message = '';
+      activeField = 'sender';
+      refreshForm();
+      showScreen('s1');
+    };
+    document.getElementById('btnScale1').onclick = () => {
+      document.documentElement.style.setProperty('--scale', '1');
+      document.getElementById('btnScale1').classList.add('active');
+      document.getElementById('btnScale2').classList.remove('active');
+    };
+    document.getElementById('btnScale2').onclick = () => {
+      document.documentElement.style.setProperty('--scale', '2');
+      document.getElementById('btnScale2').classList.add('active');
+      document.getElementById('btnScale1').classList.remove('active');
+    };
+    document.getElementById('btnSound').onclick = (e) => {
+      soundOn = !soundOn;
+      e.target.classList.toggle('active', soundOn);
+      e.target.textContent = soundOn ? '🔊 เสียง 680Hz' : '🔇 ปิดเสียง';
+      if (!soundOn) stopReplay();
+    };
+
+    renderKeyboard();
+    refreshForm();
+    updateClockBar();
+    setInterval(updateClockBar, 15000);
+  </script>
+</body>
+</html>
