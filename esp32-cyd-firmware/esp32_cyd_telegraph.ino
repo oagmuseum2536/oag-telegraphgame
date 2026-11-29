@@ -104,6 +104,8 @@ SymbolStep steps[32];
 int stepCount = 0;
 int curStepIdx = 0;
 int curSymIdx = 0;
+uint32_t replayCounter = 0;
+String currentMorseRaw = "";
 
 struct SlipRecord {
   int seqNum;
@@ -561,6 +563,7 @@ void replayAllMorse() {
 // ============================================================================
 void buildSequence(const String& msg) {
   stepCount = 0;
+  currentMorseRaw = "";
   size_t i = 0;
   while (i < msg.length() && stepCount < 32) {
     unsigned char c = (unsigned char)msg[i];
@@ -576,6 +579,8 @@ void buildSequence(const String& msg) {
     if (code != nullptr) {
       steps[stepCount].glyph = ch;
       steps[stepCount].code = String(code);
+      if (currentMorseRaw.length() > 0) currentMorseRaw += " ";
+      currentMorseRaw += code;
       stepCount++;
     }
   }
@@ -957,6 +962,7 @@ void drawSlipScreen(bool createNewRecord, bool autoReplay) {
   tft.drawString("ฉบับใหม่", 265, 220);
 
   if (autoReplay) {
+    replayCounter++; // แจ้งรีโมทโทรศัพท์ให้เล่นเสียงทวนรหัสมอร์สพร้อมกัน
     replayAllMorse();
   }
 }
@@ -1127,6 +1133,7 @@ void handleFormTouch(int x, int y) {
 void handleSlipTouch(int x, int y) {
   if (y < 204) return;
   if (x < 105) {
+    replayCounter++;
     replayAllMorse();
   } else if (x < 215) {
     currentScreen = SCREEN_QR;
@@ -1212,6 +1219,7 @@ void setupWebRemote() {
     if (cmd == "new") {
       resetForNewVisitor();
     } else if (cmd == "replay" && stepCount > 0) {
+      replayCounter++;
       replayAllMorse();
     } else if (cmd == "qr" && lastSlip.qrUrl.length() > 0) {
       currentScreen = SCREEN_QR;
@@ -1312,6 +1320,8 @@ void setupWebRemote() {
     bool hasSlip = (currentScreen == SCREEN_SLIP || currentScreen == SCREEN_QR);
     String json = "{\"screen\":" + String((int)currentScreen) +
                   ",\"hasSlip\":" + String(hasSlip ? "true" : "false") +
+                  ",\"replayId\":" + String(replayCounter) +
+                  ",\"morse\":\"" + currentMorseRaw + "\"" +
                   ",\"qrUrl\":\"" + lastSlip.qrUrl + "\"}";
     webServer.send(200, "application/json", json);
   });

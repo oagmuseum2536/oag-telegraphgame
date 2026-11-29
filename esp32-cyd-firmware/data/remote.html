@@ -43,6 +43,13 @@
       background:linear-gradient(135deg, #ecc962, #b88b1e);
     }
     .btn-row { display:grid; grid-template-columns:1fr 1fr 1fr; gap:8px; }
+    .top-tools { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+    .tool-btn {
+      padding:9px 8px; border-radius:10px; border:1px solid rgba(212,175,55,.45);
+      background:#181e2c; color:#e5e7eb; font-size:13px; font-weight:700; cursor:pointer;
+    }
+    .tool-btn.on { border-color:#22c55e; color:#86efac; background:#12241a; }
+    .tool-btn.off { border-color:#6b7280; color:#9ca3af; }
     .btn-sub {
       padding:10px 6px; border-radius:10px; border:1px solid rgba(255,255,255,.16);
       background:#1f2636; color:#f3f4f6; font-size:13px; font-weight:700; cursor:pointer;
@@ -85,6 +92,11 @@
     <div class="hdr">
       <h1>ระบบโทรเลขกรมอัยการ</h1>
       <p>พิพิธภัณฑ์อัยการไทย • กรมอัยการ</p>
+    </div>
+
+    <div class="top-tools">
+      <button id="btnSound" class="tool-btn on" type="button">🔊 เสียงมือถือ: เปิด</button>
+      <button id="btnFull" class="tool-btn" type="button">⛶ ขยายเต็มจอ</button>
     </div>
 
     <div class="card">
@@ -169,6 +181,7 @@
     }
 
     document.getElementById('btnSend').onclick = async () => {
+      unlockAudio();
       const m = elMsg.value.trim();
       if (!m) { setStatus('กรุณาพิมพ์ข้อความ หรือเลือกคำแนะนำก่อนครับ', 'err'); elMsg.focus(); return; }
       setStatus('กำลังส่งข้อความไปยังหน้าจอ ESP32...');
@@ -188,20 +201,84 @@
     };
 
     async function doAct(cmd) {
+      unlockAudio();
       try {
         await fetch('/api/action?cmd=' + cmd, { method:'POST' });
         if (cmd === 'new') {
+          replayToken++; stopTone();
           elSender.value = ''; elReceiver.value = ''; elMsg.value = '';
           renderChips();
           elQrLink.style.display = 'none';
           setStatus('ล้างข้อมูลพร้อมสำหรับฉบับใหม่แล้ว', 'ok');
         } else if (cmd === 'replay') {
-          setStatus('กำลังทวนเสียงรหัสมอร์สบนบอร์ด...', 'ok');
+          setStatus('กำลังทวนเสียงรหัสมอร์ส...', 'ok');
+          pollStatus();
         } else if (cmd === 'qr') {
           setStatus('เปิดหน้า QR Code บนจอ ESP32 แล้ว', 'ok');
         }
       } catch (e) {
         setStatus('ส่งคำสั่งไม่สำเร็จ', 'err');
+      }
+    }
+
+    // ปุ่มปิด/เปิดเสียงบนรีโมทโทรศัพท์ + ปุ่มขยายเต็มจอ (Kiosk Mode)
+    const btnSound = document.getElementById('btnSound');
+    const btnFull = document.getElementById('btnFull');
+    let remoteSoundOn = true;
+    let replayToken = 0;
+    let lastReplayId = -1;
+
+    function unlockAudio() {
+      try {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+      } catch (_) {}
+    }
+
+    btnSound.onclick = () => {
+      remoteSoundOn = !remoteSoundOn;
+      btnSound.className = 'tool-btn ' + (remoteSoundOn ? 'on' : 'off');
+      btnSound.textContent = remoteSoundOn ? '🔊 เสียงมือถือ: เปิด' : '🔇 เสียงมือถือ: ปิด';
+      if (remoteSoundOn) unlockAudio();
+      else { replayToken++; stopTone(); }
+    };
+
+    btnFull.onclick = async () => {
+      try {
+        const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
+        if (!fsEl) {
+          const el = document.documentElement;
+          if (el.requestFullscreen) await el.requestFullscreen();
+          else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen();
+        } else {
+          if (document.exitFullscreen) await document.exitFullscreen();
+          else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+        }
+      } catch (_) {}
+    };
+
+    document.addEventListener('fullscreenchange', () => {
+      const isFs = !!(document.fullscreenElement || document.webkitFullscreenElement);
+      btnFull.textContent = isFs ? '✕ ออกเต็มจอ' : '⛶ ขยายเต็มจอ';
+    });
+
+    async function playMorseOnPhone(morseStr) {
+      if (!remoteSoundOn || !morseStr) return;
+      unlockAudio();
+      const myToken = ++replayToken;
+      const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+      const parts = morseStr.trim().split(/\s+/);
+      for (const code of parts) {
+        for (const ch of code) {
+          if (myToken !== replayToken || !remoteSoundOn) { stopTone(); return; }
+          if (ch === '.' || ch === '-') {
+            startTone();
+            await sleep(ch === '.' ? 90 : 250);
+            stopTone();
+            await sleep(75);
+          }
+        }
+        await sleep(170);
       }
     }
 
@@ -219,14 +296,14 @@
     let audioCtx = null, osc = null, gain = null, keyT0 = 0, keyDown = false;
 
     function startTone() {
+      if (!remoteSoundOn) return;
       try {
-        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-        if (audioCtx.state === 'suspended') audioCtx.resume();
+        unlockAudio();
         if (osc) return;
         osc = audioCtx.createOscillator();
         gain = audioCtx.createGain();
         osc.type = 'sine'; osc.frequency.value = 680;
-        gain.gain.value = 0.22;
+        gain.gain.value = 0.28;
         osc.connect(gain); gain.connect(audioCtx.destination);
         osc.start();
       } catch (_) {}
@@ -264,6 +341,14 @@
       try {
         const r = await fetch('/api/status');
         const d = await r.json();
+        if (typeof d.replayId === 'number') {
+          if (lastReplayId === -1) {
+            lastReplayId = d.replayId;
+          } else if (d.replayId > lastReplayId) {
+            lastReplayId = d.replayId;
+            if (d.morse) playMorseOnPhone(d.morse);
+          }
+        }
         if (d.qrUrl && d.hasSlip) {
           elQrLink.href = d.qrUrl;
           elQrLink.style.display = 'block';
@@ -272,7 +357,8 @@
         }
       } catch (_) {}
     }
-    setInterval(pollStatus, 2500);
+    setInterval(pollStatus, 1500);
+    pollStatus();
   </script>
 </body>
 </html>
