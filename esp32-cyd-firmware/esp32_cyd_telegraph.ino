@@ -52,6 +52,12 @@ String savedWifiPass = "";
 String savedQrBaseUrl = "";
 String cachedScanJson = "[]";
 
+// รายชื่อเจ้าหน้าที่รับส่งโทรเลข (เก็บถาวรใน NVS แก้ไข/เพิ่ม/เวียน/ล็อกคนเดียวผ่าน /officers)
+String officerNames[12];
+int officerCount = 4;
+bool officerLockMode = false;
+int officerLockIdx = 0;
+
 enum AppScreen { SCREEN_MENU, SCREEN_WIFI, SCREEN_FORM, SCREEN_KEYING, SCREEN_SLIP, SCREEN_QR };
 enum ActiveField { FIELD_SENDER = 0, FIELD_RECEIVER = 1, FIELD_MESSAGE = 2 };
 enum LoadedFont {
@@ -116,6 +122,7 @@ struct SlipRecord {
   String sender;
   String receiver;
   String message;
+  String officerName;
   String dateStr;
   String fullTime;
   String qrUrl;
@@ -435,6 +442,59 @@ void saveBackupLog(const SlipRecord& rec) {
       http.end();
     }
   }
+}
+
+void parseOfficerList(const String& raw) {
+  officerCount = 0;
+  int start = 0;
+  while (start < (int)raw.length() && officerCount < 12) {
+    int sep = raw.indexOf('|', start);
+    String item = (sep < 0) ? raw.substring(start) : raw.substring(start, sep);
+    item.trim();
+    if (item.length() > 0) officerNames[officerCount++] = item;
+    if (sep < 0) break;
+    start = sep + 1;
+  }
+  if (officerCount == 0) {
+    officerNames[0] = "ดอม";
+    officerNames[1] = "นิช";
+    officerNames[2] = "ป่าน";
+    officerNames[3] = "ติ๊ก";
+    officerCount = 4;
+  }
+  if (officerLockIdx < 0 || officerLockIdx >= officerCount) officerLockIdx = 0;
+}
+
+void loadOfficerConfig() {
+  prefs.begin("oag_off", true);
+  String raw = prefs.getString("list", "ดอม|นิช|ป่าน|ติ๊ก");
+  officerLockMode = prefs.getBool("lock", false);
+  officerLockIdx = prefs.getInt("lidx", 0);
+  prefs.end();
+  parseOfficerList(raw);
+}
+
+void saveOfficerConfig(const String& raw, bool lockMode, int lockIdx) {
+  parseOfficerList(raw);
+  officerLockMode = lockMode;
+  officerLockIdx = constrain(lockIdx, 0, officerCount - 1);
+  String clean = "";
+  for (int i = 0; i < officerCount; i++) {
+    if (i > 0) clean += "|";
+    clean += officerNames[i];
+  }
+  prefs.begin("oag_off", false);
+  prefs.putString("list", clean);
+  prefs.putBool("lock", officerLockMode);
+  prefs.putInt("lidx", officerLockIdx);
+  prefs.end();
+}
+
+String getActiveOfficerName(int seqNum) {
+  if (officerCount <= 0) return "ดอม";
+  if (officerLockMode) return officerNames[constrain(officerLockIdx, 0, officerCount - 1)];
+  int idx = (seqNum > 0 ? (seqNum - 1) : 0) % officerCount;
+  return officerNames[idx];
 }
 
 void loadWiFiConfig() {
@@ -879,6 +939,7 @@ void buildCurrentSlipRecord() {
   lastSlip.sender = fields[FIELD_SENDER].length() ? fields[FIELD_SENDER] : "ไม่ระบุ";
   lastSlip.receiver = fields[FIELD_RECEIVER].length() ? fields[FIELD_RECEIVER] : "ไม่ระบุ";
   lastSlip.message = fields[FIELD_MESSAGE];
+  lastSlip.officerName = getActiveOfficerName(seq);
   lastSlip.dateStr = toThaiNum(era.dateStr);
   lastSlip.fullTime = toThaiNum(era.fullTime);
 
@@ -892,7 +953,8 @@ void buildCurrentSlipRecord() {
     (ep > 0 ? ("&ts=" + String((unsigned long)ep)) : "") +
     "&f=" + urlEncodeUTF8(lastSlip.sender) +
     "&t=" + urlEncodeUTF8(lastSlip.receiver) +
-    "&m=" + urlEncodeUTF8(lastSlip.message);
+    "&m=" + urlEncodeUTF8(lastSlip.message) +
+    "&sig=" + urlEncodeUTF8(lastSlip.officerName);
 }
 
 void drawSlipScreen(bool createNewRecord, bool autoReplay) {
@@ -930,13 +992,11 @@ void drawSlipScreen(bool createNewRecord, bool autoReplay) {
   tft.drawString(lastSlip.message, 160, 104);
   tft.drawFastHLine(12, 126, 296, COL_PAPER_EDGE);
 
-  // ลายเซ็นหมึกดำ SOV_300 เวียนชื่อเจ้าหน้าที่รับส่งโทรเลข 4 คน ตามเลขที่ใบ
-  static const char* OFFICERS[4] = { "พงศธร", "สุชาดา", "ชลธิชา", "ณัฐนิช" };
-  const char* officerName = OFFICERS[(lastSlip.seqNum > 0 ? (lastSlip.seqNum - 1) : 0) % 4];
+  // ลายเซ็นหมึกดำ SOV_300 จากรายชื่อเจ้าหน้าที่ (เวียนหรือล็อกคนเดียวตามตั้งค่า /officers)
   selectFont(FONT_SIGN);
   tft.setTextDatum(MC_DATUM);
   tft.setTextColor(0x0841, COL_PAPER);
-  tft.drawString(officerName, 178, 158);
+  tft.drawString(lastSlip.officerName, 178, 158);
   tft.drawFastHLine(126, 178, 104, COL_PAPER_EDGE);
 
   selectFont(FONT_SLIP);
@@ -1240,6 +1300,38 @@ void setupWebRemote() {
     }
   });
 
+  // หน้าจัดการรายชื่อเจ้าหน้าที่ (เพิ่ม/ลบ/เวียน/ล็อกคนเดียว)
+  webServer.on("/officers", HTTP_GET, []() {
+    if (fsReady && LittleFS.exists("/officers.html")) {
+      File f = LittleFS.open("/officers.html", "r");
+      webServer.streamFile(f, "text/html; charset=utf-8");
+      f.close();
+    } else {
+      webServer.send(404, "text/plain", "officers.html not found");
+    }
+  });
+
+  webServer.on("/api/officers", HTTP_GET, []() {
+    String json = "{\"mode\":\"" + String(officerLockMode ? "lock" : "rotate") +
+                  "\",\"lockIdx\":" + String(officerLockIdx) + ",\"list\":[";
+    for (int i = 0; i < officerCount; i++) {
+      String nm = officerNames[i];
+      nm.replace("\"", "\\\"");
+      if (i > 0) json += ",";
+      json += "\"" + nm + "\"";
+    }
+    json += "]}";
+    webServer.send(200, "application/json", json);
+  });
+
+  webServer.on("/api/officers", HTTP_POST, []() {
+    String raw = webServer.arg("list");
+    bool lockMode = (webServer.arg("mode") == "lock");
+    int lockIdx = webServer.arg("lockIdx").toInt();
+    saveOfficerConfig(raw, lockMode, lockIdx);
+    webServer.send(200, "application/json", "{\"ok\":true}");
+  });
+
   webServer.on("/wifi", HTTP_GET, []() {
     if (fsReady && LittleFS.exists("/wifi.html")) {
       File f = LittleFS.open("/wifi.html", "r");
@@ -1378,6 +1470,7 @@ void setup() {
     hasSign28 = LittleFS.exists("/sign28.vlw");
   }
 
+  loadOfficerConfig();
   loadTouchCal();
   // หากยังไม่เคยคาลิเบรต (หรือกดหน้าจอค้างไว้ตอนเปิดเครื่อง) ให้เข้าหน้าคาลิเบรต 3 จุด
   int16_t rx, ry, rz;

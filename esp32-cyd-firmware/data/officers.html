@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+  <title>จัดการเจ้าหน้าที่รับส่งโทรเลข</title>
+  <style>
+    :root { --bg:#0d1016; --card:#161b26; --gold:#d4af37; --txt:#f3f4f6; --muted:#9ca3af; }
+    * { box-sizing:border-box; }
+    body {
+      margin:0; min-height:100vh; background:var(--bg); color:var(--txt);
+      font-family: system-ui, -apple-system, "Segoe UI", Tahoma, sans-serif;
+      display:flex; justify-content:center; padding:16px;
+    }
+    .wrap { width:100%; max-width:460px; display:flex; flex-direction:column; gap:14px; }
+    .hdr {
+      text-align:center; padding:14px; border-radius:14px;
+      background:linear-gradient(145deg, #1a2030, #11151f);
+      border:1px solid rgba(212,175,55,.4);
+    }
+    .hdr h1 { margin:0; font-size:18px; color:var(--gold); }
+    .hdr p { margin:4px 0 0; font-size:12px; color:var(--muted); }
+    .card {
+      background:var(--card); border:1px solid rgba(255,255,255,.1);
+      border-radius:14px; padding:16px; display:flex; flex-direction:column; gap:12px;
+    }
+    label { display:block; font-size:13px; font-weight:700; color:var(--gold); margin-bottom:5px; }
+    .mode-row { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+    .mode-btn {
+      padding:10px 8px; border-radius:10px; border:1px solid rgba(255,255,255,.16);
+      background:#0e121b; color:#cbd5e1; font-size:13px; font-weight:700; cursor:pointer;
+    }
+    .mode-btn.active { border-color:var(--gold); background:rgba(212,175,55,.18); color:var(--gold); }
+    .add-row { display:flex; gap:8px; }
+    input {
+      flex:1; padding:10px 12px; border-radius:10px; font-size:15px;
+      background:#0e121b; color:#fff; border:1px solid rgba(255,255,255,.18); outline:none;
+    }
+    input:focus { border-color:var(--gold); }
+    .btn-add {
+      padding:10px 14px; border-radius:10px; border:1px solid var(--gold);
+      background:#1f2636; color:var(--gold); font-size:14px; font-weight:700; cursor:pointer;
+    }
+    .list { display:flex; flex-direction:column; gap:7px; }
+    .item {
+      display:flex; align-items:center; justify-content:space-between; gap:8px;
+      padding:10px 12px; border-radius:10px; background:#0e121b;
+      border:1px solid rgba(255,255,255,.12);
+    }
+    .item.locked { border-color:#22c55e; background:#102218; }
+    .item-left { display:flex; align-items:center; gap:8px; flex:1; cursor:pointer; font-size:15px; }
+    .badge {
+      font-size:11px; padding:2px 8px; border-radius:999px;
+      background:rgba(34,197,94,.2); color:#86efac; font-weight:700;
+    }
+    .btn-del {
+      background:rgba(239,68,68,.15); color:#fca5a5; border:1px solid rgba(239,68,68,.4);
+      border-radius:8px; padding:5px 10px; font-size:12px; cursor:pointer;
+    }
+    .btn-main {
+      width:100%; padding:13px; border:none; border-radius:12px; font-size:16px;
+      font-weight:800; cursor:pointer; color:#111;
+      background:linear-gradient(135deg, #ecc962, #b88b1e);
+    }
+    .status {
+      text-align:center; font-size:13px; padding:10px; border-radius:10px;
+      background:#111622; color:#cbd5e1; border:1px solid rgba(255,255,255,.08);
+    }
+    .status.ok { border-color:#22c55e; color:#86efac; }
+    .status.err { border-color:#ef4444; color:#fca5a5; }
+    a.back { text-align:center; color:var(--muted); font-size:13px; text-decoration:none; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="hdr">
+      <h1>จัดการเจ้าหน้าที่รับส่งโทรเลข</h1>
+      <p>ใช้แสดงเป็นลายเซ็นฟอนต์ SOV_300 บนใบโทรเลข</p>
+    </div>
+
+    <div class="card">
+      <label>รูปแบบการลงชื่อเจ้าหน้าที่</label>
+      <div class="mode-row">
+        <button id="btnRotate" class="mode-btn" type="button">เวียนชื่ออัตโนมัติ</button>
+        <button id="btnLock" class="mode-btn" type="button">ล็อกเจ้าหน้าที่คนเดียว</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <label id="listLabel">รายชื่อเจ้าหน้าที่ (แตะที่ชื่อเพื่อเลือกล็อก)</label>
+      <div id="officerList" class="list"></div>
+      <div class="add-row">
+        <input id="newName" maxlength="16" placeholder="พิมพ์ชื่อเจ้าหน้าที่ใหม่..." />
+        <button id="btnAdd" class="btn-add" type="button">+ เพิ่ม</button>
+      </div>
+      <button id="btnSave" class="btn-main" type="button">บันทึกการตั้งค่า</button>
+    </div>
+
+    <div id="statusBox" class="status">กำลังโหลดรายชื่อเจ้าหน้าที่...</div>
+    <a class="back" href="/">← กลับหน้าพิมพ์ข้อความโทรเลข</a>
+  </div>
+
+  <script>
+    let list = ['ดอม', 'นิช', 'ป่าน', 'ติ๊ก'];
+    let mode = 'rotate'; // 'rotate' | 'lock'
+    let lockIdx = 0;
+
+    const elList = document.getElementById('officerList');
+    const elNew = document.getElementById('newName');
+    const elStatus = document.getElementById('statusBox');
+    const btnRotate = document.getElementById('btnRotate');
+    const btnLock = document.getElementById('btnLock');
+    const elLabel = document.getElementById('listLabel');
+
+    function setStatus(msg, cls = '') {
+      elStatus.className = 'status ' + cls;
+      elStatus.textContent = msg;
+    }
+
+    function render() {
+      btnRotate.classList.toggle('active', mode === 'rotate');
+      btnLock.classList.toggle('active', mode === 'lock');
+      elLabel.textContent = mode === 'lock'
+        ? 'รายชื่อเจ้าหน้าที่ (แตะที่ชื่อเพื่อเลือกล็อกคนเดียว)'
+        : 'รายชื่อเจ้าหน้าที่ (จะเวียนตามลำดับใบโทรเลข)';
+
+      if (lockIdx >= list.length) lockIdx = 0;
+      elList.innerHTML = '';
+      list.forEach((name, idx) => {
+        const isLocked = (mode === 'lock' && idx === lockIdx);
+        const row = document.createElement('div');
+        row.className = 'item' + (isLocked ? ' locked' : '');
+
+        const left = document.createElement('div');
+        left.className = 'item-left';
+        left.innerHTML = `<span>${idx + 1}. <b>${name}</b></span>` + (isLocked ? `<span class="badge">ล็อกคนนี้</span>` : '');
+        left.onclick = () => {
+          lockIdx = idx;
+          mode = 'lock';
+          render();
+        };
+
+        const del = document.createElement('button');
+        del.type = 'button';
+        del.className = 'btn-del';
+        del.textContent = 'ลบ';
+        del.onclick = () => {
+          if (list.length <= 1) { setStatus('ต้องมีเจ้าหน้าที่อย่างน้อย 1 คนครับ', 'err'); return; }
+          list.splice(idx, 1);
+          if (lockIdx >= list.length) lockIdx = 0;
+          render();
+        };
+
+        row.append(left, del);
+        elList.appendChild(row);
+      });
+    }
+
+    btnRotate.onclick = () => { mode = 'rotate'; render(); };
+    btnLock.onclick = () => { mode = 'lock'; render(); };
+
+    document.getElementById('btnAdd').onclick = () => {
+      const v = elNew.value.trim().replace(/[|,]/g, '');
+      if (!v) return;
+      if (list.length >= 12) { setStatus('เพิ่มได้สูงสุด 12 คนครับ', 'err'); return; }
+      list.push(v);
+      elNew.value = '';
+      render();
+      setStatus(`เพิ่ม "${v}" แล้ว (อย่าลืมกดบันทึกการตั้งค่า)`, 'ok');
+    };
+
+    document.getElementById('btnSave').onclick = async () => {
+      setStatus('กำลังบันทึกไปยังบอร์ด ESP32...');
+      try {
+        const body = new URLSearchParams({
+          list: list.join('|'),
+          mode,
+          lockIdx: String(lockIdx)
+        });
+        const r = await fetch('/api/officers', { method: 'POST', body });
+        const d = await r.json();
+        if (d.ok) setStatus('บันทึกเรียบร้อยแล้ว! (จำถาวรแม้ปิดเครื่อง)', 'ok');
+        else setStatus(d.error || 'บันทึกไม่สำเร็จ', 'err');
+      } catch (e) {
+        setStatus('เชื่อมต่อบอร์ดไม่ได้', 'err');
+      }
+    };
+
+    (async () => {
+      try {
+        const r = await fetch('/api/officers');
+        const d = await r.json();
+        if (Array.isArray(d.list) && d.list.length) list = d.list;
+        if (d.mode === 'lock' || d.mode === 'rotate') mode = d.mode;
+        if (typeof d.lockIdx === 'number') lockIdx = d.lockIdx;
+        setStatus('พร้อมแก้ไขรายชื่อและรูปแบบการลงชื่อ');
+      } catch (_) {
+        setStatus('ใช้รายชื่อเริ่มต้น (ดอม, นิช, ป่าน, ติ๊ก)');
+      }
+      render();
+    })();
+  </script>
+</body>
+</html>

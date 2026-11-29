@@ -1202,8 +1202,8 @@
       ctx.fillStyle = '#332515';
       ctx.fillText('ใบโทรเลขที่ระลึก • พิพิธภัณฑ์อัยการไทย', 52, 526);
 
-      // OFFICER SIGNATURE (LEFT OF STAMP) — SOV_300 BLACK INK (เวียนชื่อเจ้าหน้าที่ 4 คน)
-      const OFFICERS = ['พงศธร', 'สุชาดา', 'ชลธิชา', 'ณัฐนิช'];
+      // OFFICER SIGNATURE (LEFT OF STAMP) — SOV_300 BLACK INK (เวียน/ล็อกชื่อเจ้าหน้าที่)
+      const OFFICERS = ['ดอม', 'นิช', 'ป่าน', 'ติ๊ก'];
       const offIdx = Number.isFinite(data.officerIdx) ? ((data.officerIdx % 4) + 4) % 4 : 0;
       const officerSign = data.officerName || OFFICERS[offIdx];
       const signCenterX = c.width - 345;
@@ -1282,6 +1282,7 @@
       const officerIdx = params.has('off')
         ? parseInt(params.get('off') || '0', 10)
         : (seqNum > 0 ? (seqNum - 1) % 4 : 0);
+      const sigOverride = (params.get('sig') || '').trim();
 
       const slipData = {
         serial: params.get('no') || computedSerial,
@@ -1292,7 +1293,8 @@
         dateStr: params.get('date') || era.dateStr,
         fullTime: params.get('time') || era.fullTime,
         rsText: params.get('rs') || era.rsText,
-        officerIdx
+        officerIdx,
+        officerName: sigOverride || undefined
       };
 
       (async () => {
@@ -1570,7 +1572,7 @@
       const sig = buildSignatureFromSender(senderVal);
 
       const seqNow = parseInt(localStorage.getItem('oag_telegraph_seq') || '1', 10);
-      const OFFICERS = ['พงศธร', 'สุชาดา', 'ชลธิชา', 'ณัฐนิช'];
+      const OFFICERS = ['ดอม', 'นิช', 'ป่าน', 'ติ๊ก'];
       const officerIdx = (Math.max(1, seqNow) - 1) % 4;
       const officerName = OFFICERS[officerIdx];
 

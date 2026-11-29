@@ -135,12 +135,12 @@
       ctx.textAlign = 'left'; ctx.font = `bold 22px ${FONT}`; ctx.fillStyle = '#332515';
       ctx.fillText('ใบโทรเลขที่ระลึก • พิพิธภัณฑ์อัยการไทย', 52, 526);
 
-      // ลายเซ็นหมึกดำ SOV_300 เวียนชื่อเจ้าหน้าที่ 4 คน (74px)
+      // ลายเซ็นหมึกดำ SOV_300 เวียน/ล็อกชื่อเจ้าหน้าที่ (74px)
       const signX = 615;
       ctx.save(); ctx.translate(signX, 488); ctx.rotate(-0.08);
       ctx.fillStyle = '#110f0d';
       ctx.font = '74px "SOV_300", "pspimpdeedIISM", cursive';
-      fillCentered(data.officerName || 'พงศธร', 0, 0, 230);
+      fillCentered(data.officerName || 'ดอม', 0, 0, 230);
       ctx.restore();
 
       ctx.save(); ctx.setLineDash([4,4]); ctx.strokeStyle = 'rgba(43,33,20,0.55)'; ctx.lineWidth = 1.2;
@@ -174,9 +174,10 @@
       const seq = parseInt(p.get('n') || '1', 10);
       const serial = p.get('no') || `เลขที่ ${toThaiNum(String(seq).padStart(4,'0'))}/${toThaiNum(String(era.rsYear).padStart(4,'0'))}`;
       const morse = p.get('morse') || Array.from(msg.trim()).map(ch => MORSE_MAP[ch.toUpperCase()]).filter(Boolean).map(c => c.replace(/\./g,'•').replace(/-/g,'—')).join(' ');
-      const OFFICERS = ['พงศธร', 'สุชาดา', 'ชลธิชา', 'ณัฐนิช'];
+      const OFFICERS = ['ดอม', 'นิช', 'ป่าน', 'ติ๊ก'];
       const offIdx = p.has('off') ? parseInt(p.get('off') || '0', 10) : (Math.max(1, seq) - 1) % 4;
-      const officerName = OFFICERS[((offIdx % 4) + 4) % 4];
+      const sigOverride = (p.get('sig') || '').trim();
+      const officerName = sigOverride || OFFICERS[((offIdx % 4) + 4) % 4];
       const data = {
         serial,
         sender: p.get('f') || p.get('from') || 'ไม่ระบุ',
