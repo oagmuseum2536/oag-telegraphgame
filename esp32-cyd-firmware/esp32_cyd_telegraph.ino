@@ -864,16 +864,16 @@ void drawMenuScreen() {
   tft.setTextColor(TFT_LIGHTGREY, COL_CARD);
   tft.drawString(toThaiNum(era.dateStr) + " | " + toThaiNum(era.shortTime), 160, 86);
 
-  // ปุ่ม 1: เข้าเกมส่งโทรเลข (ปุ่มทองใหญ่ กดง่าย)
-  tft.fillRoundRect(64, 112, 244, 48, 10, COL_GOLD);
+  // ปุ่ม 1: เข้าเกมส่งโทรเลข (ขนาดและตำแหน่งเดียวกับกล่องเกมส่งโทรเลขด้านบน: x=10, w=300)
+  tft.fillRoundRect(10, 112, 300, 48, 8, COL_GOLD);
   tft.setTextColor(TFT_BLACK, COL_GOLD);
-  tft.drawString("เข้าเกมส่งโทรเลข", 186, 136);
+  tft.drawString("เข้าเกมส่งโทรเลข", 160, 136);
 
-  // ปุ่ม 2: ตั้งค่าเชื่อมต่อ Wi-Fi
-  tft.fillRoundRect(64, 172, 244, 46, 10, COL_KEY_FN);
-  tft.drawRoundRect(64, 172, 244, 46, 10, COL_GOLD);
+  // ปุ่ม 2: ตั้งค่าเชื่อมต่อ Wi-Fi (ขนาดและตำแหน่งเดียวกับกล่องด้านบน: x=10, w=300)
+  tft.fillRoundRect(10, 172, 300, 48, 8, COL_KEY_FN);
+  tft.drawRoundRect(10, 172, 300, 48, 8, COL_GOLD);
   tft.setTextColor(COL_GOLD, COL_KEY_FN);
-  tft.drawString("ตั้งค่าเชื่อมต่อ Wi-Fi", 186, 195);
+  tft.drawString("ตั้งค่าเชื่อมต่อ Wi-Fi", 160, 196);
 }
 
 // หน้าตั้งค่า Wi-Fi: แสดง QR Code เปิดหน้า /wifi บนมือถือเพื่อเลือก Wi-Fi และกรอกรหัสเอง
@@ -1250,12 +1250,12 @@ void handleMorseKeyRelease(unsigned long durationMs) {
     startKeyingFromForm();
     return;
   }
-  if (currentScreen == SCREEN_QR) {
-    currentScreen = SCREEN_SLIP;
-    drawSlipScreen(false, false);
+  if (currentScreen == SCREEN_SLIP) {
+    currentScreen = SCREEN_QR;
+    drawQrScreen();
     return;
   }
-  if (currentScreen == SCREEN_SLIP) {
+  if (currentScreen == SCREEN_QR) {
     resetForNewVisitor();
     return;
   }
