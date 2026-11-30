@@ -2,50 +2,58 @@
 <html lang="th">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover" />
   <title>พิพิธภัณฑ์อัยการไทย • พิมพ์โทรเลข</title>
   <style>
     :root { --bg:#0d1016; --card:#161b26; --gold:#d4af37; --txt:#f3f4f6; --muted:#9ca3af; }
-    * { box-sizing:border-box; }
+    * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+    html, body { height:100%; }
     body {
-      margin:0; min-height:100vh; background:var(--bg); color:var(--txt);
+      margin:0; min-height:100dvh; background:var(--bg); color:var(--txt);
       font-family: system-ui, -apple-system, "Segoe UI", Tahoma, sans-serif;
-      display:flex; justify-content:center; padding:16px;
+      display:flex; justify-content:center; align-items:flex-start;
+      padding:
+        max(14px, env(safe-area-inset-top))
+        max(14px, env(safe-area-inset-right))
+        max(20px, env(safe-area-inset-bottom))
+        max(14px, env(safe-area-inset-left));
     }
-    .wrap { width:100%; max-width:460px; display:flex; flex-direction:column; gap:14px; }
+    button, a { touch-action:manipulation; }
+    .wrap { width:100%; max-width:540px; display:flex; flex-direction:column; gap:14px; margin:auto 0; }
     .hdr {
-      text-align:center; padding:14px; border-radius:14px;
+      text-align:center; padding:14px 16px; border-radius:14px;
       background:linear-gradient(145deg, #1a2030, #11151f);
       border:1px solid rgba(212,175,55,.4);
     }
-    .hdr h1 { margin:0; font-size:18px; color:var(--gold); }
-    .hdr p { margin:4px 0 0; font-size:12px; color:var(--muted); }
+    .hdr h1 { margin:0; font-size:clamp(18px, 4.6vw, 24px); color:var(--gold); }
+    .hdr p { margin:4px 0 0; font-size:clamp(12px, 3.2vw, 15px); color:var(--muted); }
     .card {
       background:var(--card); border:1px solid rgba(255,255,255,.1);
       border-radius:14px; padding:16px; display:flex; flex-direction:column; gap:12px;
     }
-    label { display:block; font-size:13px; font-weight:700; color:var(--gold); margin-bottom:5px; }
+    .name-row { display:grid; grid-template-columns:1fr; gap:12px; }
+    label { display:block; font-size:14px; font-weight:700; color:var(--gold); margin-bottom:6px; }
     input {
-      width:100%; padding:11px 12px; border-radius:10px; font-size:16px;
+      width:100%; padding:12px 13px; border-radius:10px; font-size:16px;
       background:#0e121b; color:#fff; border:1px solid rgba(255,255,255,.18);
       outline:none;
     }
     input:focus { border-color:var(--gold); }
-    .chips { display:flex; flex-wrap:wrap; gap:6px; margin-top:4px; }
+    .chips { display:flex; flex-wrap:wrap; gap:7px; margin-top:8px; }
     .chip {
       background:#222938; color:#e5e7eb; border:1px solid rgba(212,175,55,.45);
-      border-radius:999px; padding:6px 12px; font-size:13px; cursor:pointer;
+      border-radius:999px; padding:7px 13px; font-size:13px; cursor:pointer;
     }
     .chip.active, .chip:active { background:var(--gold); color:#111; font-weight:700; }
     .btn-main {
-      width:100%; padding:14px; border:none; border-radius:12px; font-size:16px;
+      width:100%; padding:15px; border:none; border-radius:12px; font-size:17px;
       font-weight:800; cursor:pointer; color:#111;
       background:linear-gradient(135deg, #ecc962, #b88b1e);
     }
     .btn-row { display:grid; grid-template-columns:1fr 1fr 1fr; gap:8px; }
     .top-tools { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
     .tool-btn {
-      padding:9px 8px; border-radius:10px; border:1px solid rgba(212,175,55,.45);
+      padding:11px 8px; border-radius:10px; border:1px solid rgba(212,175,55,.45);
       background:#181e2c; color:#e5e7eb; font-size:13px; font-weight:700; cursor:pointer;
     }
     .tool-btn.on { border-color:#22c55e; color:#86efac; background:#12241a; }
@@ -53,17 +61,17 @@
     .vol-bar {
       display:flex; align-items:center; gap:8px;
       background:var(--card); border:1px solid rgba(212,175,55,.32);
-      border-radius:12px; padding:8px 10px;
+      border-radius:12px; padding:9px 11px;
     }
     .vol-lbl { font-size:12px; font-weight:700; color:var(--gold); white-space:nowrap; }
     .vol-btn {
-      width:34px; height:32px; border-radius:8px; border:1px solid rgba(255,255,255,.18);
-      background:#1f2636; color:#fff; font-size:16px; font-weight:800; cursor:pointer;
+      width:36px; height:34px; border-radius:8px; border:1px solid rgba(255,255,255,.18);
+      background:#1f2636; color:#fff; font-size:17px; font-weight:800; cursor:pointer;
       flex-shrink:0;
     }
     .vol-btn:active { background:var(--gold); color:#111; }
     .vol-slider {
-      flex:1; accent-color:var(--gold); height:6px; cursor:pointer;
+      flex:1; min-width:50px; accent-color:var(--gold); height:6px; cursor:pointer;
       padding:0; border:none; background:transparent;
     }
     .vol-val {
@@ -71,45 +79,101 @@
       font-variant-numeric:tabular-nums;
     }
     .vol-test {
-      padding:6px 9px; border-radius:8px; border:1px solid rgba(212,175,55,.45);
+      padding:7px 10px; border-radius:8px; border:1px solid rgba(212,175,55,.45);
       background:#181e2c; color:var(--gold); font-size:12px; font-weight:700; cursor:pointer;
       white-space:nowrap;
     }
     .btn-sub {
-      padding:10px 6px; border-radius:10px; border:1px solid rgba(255,255,255,.16);
-      background:#1f2636; color:#f3f4f6; font-size:13px; font-weight:700; cursor:pointer;
+      padding:12px 6px; border-radius:10px; border:1px solid rgba(255,255,255,.16);
+      background:#1f2636; color:#f3f4f6; font-size:14px; font-weight:700; cursor:pointer;
     }
     .status {
-      text-align:center; font-size:13px; padding:10px; border-radius:10px;
+      text-align:center; font-size:14px; padding:11px 12px; border-radius:10px;
       background:#111622; color:#cbd5e1; border:1px solid rgba(255,255,255,.08);
     }
     .status.ok { border-color:#22c55e; color:#86efac; }
     .status.err { border-color:#ef4444; color:#fca5a5; }
     .qr-link {
-      display:none; text-align:center; padding:12px; border-radius:12px;
+      display:none; text-align:center; padding:13px; border-radius:12px;
       background:rgba(212,175,55,.14); border:1px solid var(--gold);
-      color:var(--gold); text-decoration:none; font-weight:700; font-size:14px;
+      color:var(--gold); text-decoration:none; font-weight:700; font-size:15px;
     }
     .key-card {
       background:var(--card); border:1px solid rgba(212,175,55,.35);
-      border-radius:14px; padding:14px; display:none; flex-direction:column;
+      border-radius:14px; padding:16px; display:none; flex-direction:column;
       align-items:center; gap:10px; text-align:center;
     }
     .key-card.open { display:flex; }
-    .footer-links { display:flex; flex-wrap:wrap; justify-content:center; gap:10px 16px; margin-top:4px; }
+    .footer-links { display:flex; flex-wrap:wrap; justify-content:center; gap:10px 18px; margin-top:4px; }
     .link-btn {
       background:none; border:none; color:#9ca3af; font-size:13px;
-      cursor:pointer; text-decoration:none; padding:4px 0; font-family:inherit;
+      cursor:pointer; text-decoration:none; padding:5px 2px; font-family:inherit;
     }
     .morse-btn {
-      width:116px; height:116px; border-radius:50%; border:4px solid #7f1d1d;
+      width:120px; height:120px; border-radius:50%; border:4px solid #7f1d1d;
       background:radial-gradient(circle at 35% 30%, #f87171, #dc2626 55%, #991b1b 100%);
       color:#fff; font-weight:800; font-size:15px; cursor:pointer;
       box-shadow:0 7px 0 #7f1d1d, 0 12px 24px rgba(0,0,0,.55);
       touch-action:none; user-select:none; -webkit-user-select:none;
     }
     .morse-btn.pressed { transform:translateY(5px); box-shadow:0 2px 0 #7f1d1d; }
-    .key-hint { font-size:12px; color:var(--muted); }
+    .key-hint { font-size:13px; color:var(--muted); }
+
+    /* มือถือจอเล็กมาก (เช่น iPhone SE / จอกว้าง <= 375px) */
+    @media (max-width: 375px) {
+      body { padding:10px; }
+      .wrap { gap:10px; }
+      .card { padding:12px; gap:10px; }
+      .vol-bar { gap:6px; padding:7px 8px; }
+      .vol-lbl { font-size:11px; }
+      .vol-btn { width:30px; height:30px; font-size:15px; }
+      .vol-val { min-width:32px; font-size:11px; }
+      .vol-test { padding:6px 7px; font-size:11px; }
+      .tool-btn { font-size:12px; padding:9px 6px; }
+      .btn-sub { font-size:12px; padding:10px 4px; }
+    }
+
+    /* แท็บเล็ต / iPad แนวตั้ง และจอขนาดกลาง (>= 680px) */
+    @media (min-width: 680px) {
+      body { padding:28px 24px; align-items:center; }
+      .wrap { max-width:780px; gap:18px; }
+      .hdr { padding:22px 24px; border-radius:18px; }
+      .hdr h1 { font-size:30px; }
+      .hdr p { font-size:16px; margin-top:6px; }
+      .top-tools { gap:12px; }
+      .tool-btn { padding:15px 14px; font-size:17px; border-radius:12px; }
+      .vol-bar { padding:13px 16px; gap:12px; border-radius:14px; }
+      .vol-lbl { font-size:16px; }
+      .vol-btn { width:46px; height:44px; font-size:22px; border-radius:10px; }
+      .vol-slider { height:10px; }
+      .vol-val { min-width:52px; font-size:16px; }
+      .vol-test { padding:10px 16px; font-size:15px; border-radius:10px; }
+      .card { padding:24px; border-radius:18px; gap:18px; }
+      .name-row { grid-template-columns:1fr 1fr; gap:16px; }
+      label { font-size:17px; margin-bottom:8px; }
+      input { padding:15px 16px; font-size:20px; border-radius:12px; }
+      .chips { gap:10px; margin-top:10px; }
+      .chip { padding:10px 17px; font-size:16px; }
+      .btn-main { padding:19px; font-size:21px; border-radius:14px; }
+      .btn-row { gap:12px; }
+      .btn-sub { padding:16px 10px; font-size:18px; border-radius:12px; }
+      .status { font-size:17px; padding:14px 16px; border-radius:12px; }
+      .qr-link { font-size:18px; padding:16px; border-radius:14px; }
+      .key-card { padding:22px; border-radius:18px; gap:14px; }
+      .morse-btn { width:158px; height:158px; font-size:21px; border-width:5px; }
+      .key-hint { font-size:16px; }
+      .footer-links { gap:14px 28px; margin-top:8px; }
+      .link-btn { font-size:16px; padding:6px 4px; }
+    }
+
+    /* iPad แนวนอน / iPad Pro / จอใหญ่ (>= 1000px) */
+    @media (min-width: 1000px) {
+      .wrap { max-width:920px; gap:20px; }
+      .hdr h1 { font-size:34px; }
+      .hdr p { font-size:18px; }
+      input { padding:16px 18px; font-size:21px; }
+      .btn-main { padding:20px; font-size:23px; }
+    }
   </style>
 </head>
 <body>
@@ -134,13 +198,15 @@
     </div>
 
     <div class="card">
-      <div>
-        <label for="sender">ชื่อผู้ส่ง</label>
-        <input id="sender" maxlength="18" placeholder="พิมพ์ชื่อผู้ส่ง..." />
-      </div>
-      <div>
-        <label for="receiver">ชื่อผู้รับ</label>
-        <input id="receiver" maxlength="18" placeholder="พิมพ์ชื่อผู้รับ..." />
+      <div class="name-row">
+        <div>
+          <label for="sender">ชื่อผู้ส่ง</label>
+          <input id="sender" maxlength="18" placeholder="พิมพ์ชื่อผู้ส่ง..." />
+        </div>
+        <div>
+          <label for="receiver">ชื่อผู้รับ</label>
+          <input id="receiver" maxlength="18" placeholder="พิมพ์ชื่อผู้รับ..." />
+        </div>
       </div>
       <div>
         <label for="message">ข้อความโทรเลข</label>
