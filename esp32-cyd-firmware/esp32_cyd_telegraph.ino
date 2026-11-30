@@ -405,6 +405,19 @@ int nextSlipSerialNVS(int rsYear) {
   return seq;
 }
 
+int getCurrentSlipSeqNVS() {
+  prefs.begin("oag_tlg", true);
+  int seq = prefs.getInt("seq", 0);
+  prefs.end();
+  return seq;
+}
+
+void resetSlipSeqNVS() {
+  prefs.begin("oag_tlg", false);
+  prefs.putInt("seq", 0);
+  prefs.end();
+}
+
 void saveBackupLog(const SlipRecord& rec) {
   if (fsReady) {
     bool isNew = !LittleFS.exists("/telegraph_log.csv");
@@ -413,7 +426,7 @@ void saveBackupLog(const SlipRecord& rec) {
       if (isNew) {
         const uint8_t bom[3] = { 0xEF, 0xBB, 0xBF };
         f.write(bom, 3);
-        f.println("epoch,serial,date_rs,thai_time,sender,receiver,message");
+        f.println("epoch,serial,date_rs,thai_time,sender,receiver,message,officer");
       }
       f.print((unsigned long)rec.epoch); f.print(",");
       f.print(csvEscape(rec.serialThai)); f.print(",");
@@ -421,7 +434,8 @@ void saveBackupLog(const SlipRecord& rec) {
       f.print(csvEscape(rec.fullTime)); f.print(",");
       f.print(csvEscape(rec.sender)); f.print(",");
       f.print(csvEscape(rec.receiver)); f.print(",");
-      f.println(csvEscape(rec.message));
+      f.print(csvEscape(rec.message)); f.print(",");
+      f.println(csvEscape(rec.officerName));
       f.close();
     }
   }
@@ -1228,10 +1242,11 @@ void handleSerialCommands() {
       f.close();
     }
   } else if (cmd == "RESET_SEQ") {
-    prefs.begin("oag_tlg", false);
-    prefs.putInt("seq", 0);
-    prefs.end();
+    resetSlipSeqNVS();
     Serial.println("[NVS] Slip counter reset to 0.");
+  } else if (cmd == "CLEAR_LOG" && fsReady) {
+    LittleFS.remove("/telegraph_log.csv");
+    Serial.println("[FS] /telegraph_log.csv cleared.");
   } else if (cmd == "CAL") {
     runTouchCalibration();
     drawFormScreen();
@@ -1383,6 +1398,104 @@ void setupWebRemote() {
     webServer.send(200, "application/json", "{\"ok\":true}");
     delay(400);
     ESP.restart();
+  });
+
+  // หน้าจัดการประวัติใบโทรเลขย้อนหลัง (ดู/เปิด PNG/ลบทีละรายการ/ล้างทั้งหมด/รีเซ็ตเลขที่)
+  webServer.on("/logs", HTTP_GET, []() {
+    if (fsReady && LittleFS.exists("/logs.html")) {
+      File f = LittleFS.open("/logs.html", "r");
+      webServer.streamFile(f, "text/html; charset=utf-8");
+      f.close();
+    } else {
+      webServer.send(404, "text/plain", "logs.html not found");
+    }
+  });
+
+  webServer.on("/api/logs", HTTP_GET, []() {
+    webServer.sendHeader("Cache-Control", "no-store");
+    if (webServer.arg("download") == "1") {
+      webServer.sendHeader("Content-Disposition", "attachment; filename=\"telegraph_log.csv\"");
+    }
+    if (fsReady && LittleFS.exists("/telegraph_log.csv")) {
+      File f = LittleFS.open("/telegraph_log.csv", "r");
+      webServer.streamFile(f, "text/csv; charset=utf-8");
+      f.close();
+    } else {
+      webServer.send(200, "text/csv; charset=utf-8", "epoch,serial,date_rs,thai_time,sender,receiver,message,officer\n");
+    }
+  });
+
+  webServer.on("/api/logs/meta", HTTP_GET, []() {
+    size_t sz = 0;
+    if (fsReady && LittleFS.exists("/telegraph_log.csv")) {
+      File f = LittleFS.open("/telegraph_log.csv", "r");
+      if (f) { sz = f.size(); f.close(); }
+    }
+    String q = savedQrBaseUrl; q.replace("\"", "\\\"");
+    String json = "{\"seq\":" + String(getCurrentSlipSeqNVS()) +
+                  ",\"bytes\":" + String((unsigned long)sz) +
+                  ",\"qrBase\":\"" + q + "\"}";
+    webServer.sendHeader("Cache-Control", "no-store");
+    webServer.send(200, "application/json", json);
+  });
+
+  webServer.on("/api/logs/delete", HTTP_POST, []() {
+    if (!fsReady || !LittleFS.exists("/telegraph_log.csv")) {
+      webServer.send(404, "application/json", "{\"ok\":false,\"error\":\"ยังไม่มีไฟล์ประวัติ\"}");
+      return;
+    }
+    int targetRow = webServer.arg("row").toInt();
+    if (targetRow < 0) {
+      webServer.send(400, "application/json", "{\"ok\":false,\"error\":\"หมายเลขรายการไม่ถูกต้อง\"}");
+      return;
+    }
+    File src = LittleFS.open("/telegraph_log.csv", "r");
+    File dst = LittleFS.open("/telegraph_log.tmp", "w");
+    if (!src || !dst) {
+      if (src) src.close();
+      if (dst) dst.close();
+      webServer.send(500, "application/json", "{\"ok\":false,\"error\":\"ไม่สามารถเปิดไฟล์ประวัติได้\"}");
+      return;
+    }
+    bool deleted = false;
+    int lineIdx = 0; // 0 = header, 1+ = data rows (row = lineIdx - 1)
+    while (src.available()) {
+      String line = src.readStringUntil('\n');
+      line.replace("\r", "");
+      if (lineIdx == 0) {
+        dst.println(line);
+      } else if ((lineIdx - 1) == targetRow) {
+        deleted = true;
+      } else if (line.length() > 0) {
+        dst.println(line);
+      }
+      lineIdx++;
+    }
+    src.close();
+    dst.close();
+    if (!deleted) {
+      LittleFS.remove("/telegraph_log.tmp");
+      webServer.send(404, "application/json", "{\"ok\":false,\"error\":\"ไม่พบรายการที่ต้องการลบ\"}");
+      return;
+    }
+    LittleFS.remove("/telegraph_log.csv");
+    LittleFS.rename("/telegraph_log.tmp", "/telegraph_log.csv");
+    webServer.send(200, "application/json", "{\"ok\":true}");
+  });
+
+  webServer.on("/api/logs/clear", HTTP_POST, []() {
+    if (fsReady && LittleFS.exists("/telegraph_log.csv")) {
+      LittleFS.remove("/telegraph_log.csv");
+    }
+    if (webServer.arg("resetSeq") == "1") {
+      resetSlipSeqNVS();
+    }
+    webServer.send(200, "application/json", "{\"ok\":true}");
+  });
+
+  webServer.on("/api/logs/reset_seq", HTTP_POST, []() {
+    resetSlipSeqNVS();
+    webServer.send(200, "application/json", "{\"ok\":true}");
   });
 
   // หน้าแสดงและดาวน์โหลดใบโทรเลข PNG (เสิร์ฟตรงจาก ESP32 ไม่ติด 404!)

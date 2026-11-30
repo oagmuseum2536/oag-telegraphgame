@@ -71,7 +71,7 @@
       align-items:center; gap:10px; text-align:center;
     }
     .key-card.open { display:flex; }
-    .footer-links { display:flex; justify-content:center; gap:16px; margin-top:4px; }
+    .footer-links { display:flex; flex-wrap:wrap; justify-content:center; gap:10px 16px; margin-top:4px; }
     .link-btn {
       background:none; border:none; color:#9ca3af; font-size:13px;
       cursor:pointer; text-decoration:none; padding:4px 0; font-family:inherit;
@@ -131,6 +131,7 @@
     <a id="qrLink" class="qr-link" target="_blank">💾 เปิดใบโทรเลข PNG เพื่อดาวน์โหลด</a>
     <div class="footer-links">
       <button id="btnToggleKey" class="link-btn" type="button">แสดงปุ่มเคาะสำรอง</button>
+      <a href="/logs" class="link-btn">ประวัติ</a>
       <a href="/officers" class="link-btn">เจ้าหน้าที่</a>
       <a href="/wifi" class="link-btn">ตั้งค่า Wi-Fi</a>
     </div>

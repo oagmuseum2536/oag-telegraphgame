@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+  <title>ประวัติใบโทรเลข • พิพิธภัณฑ์อัยการไทย</title>
+  <style>
+    :root { --bg:#0d1016; --card:#161b26; --gold:#d4af37; --txt:#f3f4f6; --muted:#9ca3af; }
+    * { box-sizing:border-box; }
+    body {
+      margin:0; min-height:100vh; background:var(--bg); color:var(--txt);
+      font-family: system-ui, -apple-system, "Segoe UI", Tahoma, sans-serif;
+      display:flex; justify-content:center; padding:16px;
+    }
+    .wrap { width:100%; max-width:480px; display:flex; flex-direction:column; gap:14px; }
+    .hdr {
+      text-align:center; padding:14px; border-radius:14px;
+      background:linear-gradient(145deg, #1a2030, #11151f);
+      border:1px solid rgba(212,175,55,.4);
+    }
+    .hdr h1 { margin:0; font-size:18px; color:var(--gold); }
+    .hdr p { margin:4px 0 0; font-size:12px; color:var(--muted); }
+    .stats {
+      display:grid; grid-template-columns:1fr 1fr 1fr; gap:8px; margin-top:10px;
+    }
+    .stat-box {
+      background:#0e121b; border:1px solid rgba(255,255,255,.1);
+      border-radius:10px; padding:8px 6px;
+    }
+    .stat-num { font-size:16px; font-weight:800; color:var(--gold); }
+    .stat-lbl { font-size:11px; color:var(--muted); margin-top:2px; }
+    .card {
+      background:var(--card); border:1px solid rgba(255,255,255,.1);
+      border-radius:14px; padding:14px; display:flex; flex-direction:column; gap:10px;
+    }
+    .top-tools { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+    .tool-btn {
+      padding:10px 8px; border-radius:10px; border:1px solid rgba(212,175,55,.45);
+      background:#181e2c; color:#f3f4f6; font-size:13px; font-weight:700; cursor:pointer;
+      text-align:center; text-decoration:none;
+    }
+    .tool-btn:active { background:rgba(212,175,55,.2); }
+    input.search {
+      width:100%; padding:10px 12px; border-radius:10px; font-size:14px;
+      background:#0e121b; color:#fff; border:1px solid rgba(255,255,255,.18); outline:none;
+    }
+    input.search:focus { border-color:var(--gold); }
+    .list { display:flex; flex-direction:column; gap:10px; }
+    .log-item {
+      background:#0e121b; border:1px solid rgba(255,255,255,.12);
+      border-radius:12px; padding:12px; display:flex; flex-direction:column; gap:6px;
+    }
+    .log-top {
+      display:flex; justify-content:space-between; align-items:center; gap:8px;
+      font-size:12px; color:var(--gold); font-weight:700;
+    }
+    .log-time { font-size:11px; color:var(--muted); font-weight:400; }
+    .log-msg {
+      font-size:16px; font-weight:700; color:#fff;
+      background:#161c28; border-radius:8px; padding:8px 10px;
+      word-break:break-word;
+    }
+    .log-meta {
+      display:flex; flex-wrap:wrap; gap:6px 12px; font-size:12px; color:#cbd5e1;
+    }
+    .log-actions {
+      display:grid; grid-template-columns:1fr auto; gap:8px; margin-top:4px;
+    }
+    .btn-png {
+      display:inline-flex; align-items:center; justify-content:center;
+      padding:9px 12px; border-radius:9px; border:none;
+      background:linear-gradient(135deg, #ecc962, #b88b1e); color:#111;
+      font-size:13px; font-weight:800; text-decoration:none; cursor:pointer;
+    }
+    .btn-del {
+      padding:9px 14px; border-radius:9px;
+      background:rgba(239,68,68,.15); color:#fca5a5;
+      border:1px solid rgba(239,68,68,.4); font-size:13px; font-weight:700; cursor:pointer;
+    }
+    .empty {
+      text-align:center; padding:24px 12px; color:var(--muted); font-size:14px;
+    }
+    .danger-title { font-size:13px; font-weight:700; color:#fca5a5; margin:0; }
+    .btn-warn {
+      width:100%; padding:10px; border-radius:10px;
+      background:#1f2636; color:#fde68a; border:1px solid rgba(251,191,36,.4);
+      font-size:13px; font-weight:700; cursor:pointer;
+    }
+    .btn-danger {
+      width:100%; padding:10px; border-radius:10px;
+      background:rgba(239,68,68,.16); color:#fca5a5; border:1px solid rgba(239,68,68,.45);
+      font-size:13px; font-weight:700; cursor:pointer;
+    }
+    .btn-danger-solid {
+      width:100%; padding:11px; border-radius:10px;
+      background:#991b1b; color:#fff; border:1px solid #ef4444;
+      font-size:13px; font-weight:800; cursor:pointer;
+    }
+    .status {
+      text-align:center; font-size:13px; padding:10px; border-radius:10px;
+      background:#111622; color:#cbd5e1; border:1px solid rgba(255,255,255,.08);
+    }
+    .status.ok { border-color:#22c55e; color:#86efac; }
+    .status.err { border-color:#ef4444; color:#fca5a5; }
+    a.back { text-align:center; color:var(--muted); font-size:13px; text-decoration:none; padding:4px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="hdr">
+      <h1>ประวัติใบโทรเลขย้อนหลัง</h1>
+      <p>ดูรายการ เปิดโหลดใบ PNG ลบทีละรายการ หรือรีเซ็ตระบบ</p>
+      <div class="stats">
+        <div class="stat-box">
+          <div id="stCount" class="stat-num">0</div>
+          <div class="stat-lbl">รายการในเครื่อง</div>
+        </div>
+        <div class="stat-box">
+          <div id="stSeq" class="stat-num">0</div>
+          <div class="stat-lbl">เลขที่ใบล่าสุด</div>
+        </div>
+        <div class="stat-box">
+          <div id="stSize" class="stat-num">0 KB</div>
+          <div class="stat-lbl">ขนาดไฟล์ประวัติ</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="top-tools">
+      <a class="tool-btn" href="/api/logs?download=1">📥 โหลด CSV (Excel)</a>
+      <button id="btnRefresh" class="tool-btn" type="button">🔄 รีเฟรชรายการ</button>
+    </div>
+
+    <div id="statusBox" class="status">กำลังโหลดประวัติใบโทรเลข...</div>
+
+    <div class="card">
+      <input id="searchBox" class="search" placeholder="ค้นหาชื่อผู้ส่ง ผู้รับ ข้อความ หรือเลขที่ใบ..." />
+      <div id="logList" class="list"></div>
+    </div>
+
+    <div class="card">
+      <div class="danger-title">จัดการข้อมูลและรีเซ็ต</div>
+      <button id="btnResetSeq" class="btn-warn" type="button">รีเซ็ตเลขที่ใบโทรเลขกลับเป็น 0 (เก็บประวัติไว้)</button>
+      <button id="btnClearLogs" class="btn-danger" type="button">ล้างประวัติทั้งหมด (คงเลขที่ใบไว้)</button>
+      <button id="btnResetAll" class="btn-danger-solid" type="button">ล้างประวัติทั้งหมด + รีเซ็ตเลขที่กลับเป็น 0</button>
+    </div>
+
+    <a class="back" href="/">← กลับหน้าพิมพ์ข้อความโทรเลข</a>
+  </div>
+
+  <script>
+    let allRows = [];
+    const elList = document.getElementById('logList');
+    const elSearch = document.getElementById('searchBox');
+    const elStatus = document.getElementById('statusBox');
+    const elCount = document.getElementById('stCount');
+    const elSeq = document.getElementById('stSeq');
+    const elSize = document.getElementById('stSize');
+
+    function setStatus(msg, cls = '') {
+      elStatus.className = 'status ' + cls;
+      elStatus.textContent = msg;
+    }
+
+    function parseCsvLine(line) {
+      const out = [];
+      let cur = '', inQ = false;
+      for (let i = 0; i < line.length; i++) {
+        const ch = line[i];
+        if (inQ) {
+          if (ch === '"' && line[i + 1] === '"') { cur += '"'; i++; }
+          else if (ch === '"') { inQ = false; }
+          else { cur += ch; }
+        } else {
+          if (ch === '"') { inQ = true; }
+          else if (ch === ',') { out.push(cur); cur = ''; }
+          else { cur += ch; }
+        }
+      }
+      out.push(cur);
+      return out;
+    }
+
+    function parseCsv(text) {
+      const clean = text.replace(/^\uFEFF/, '');
+      const lines = clean.split(/\r?\n/);
+      const rows = [];
+      for (let i = 1; i < lines.length; i++) {
+        if (!lines[i].trim()) continue;
+        const c = parseCsvLine(lines[i]);
+        rows.push({
+          rowIdx: i - 1,
+          epoch: parseInt(c[0] || '0', 10) || 0,
+          serial: c[1] || '',
+          dateStr: c[2] || '',
+          timeStr: c[3] || '',
+          sender: c[4] || 'ไม่ระบุ',
+          receiver: c[5] || 'ไม่ระบุ',
+          message: c[6] || '',
+          officer: c[7] || ''
+        });
+      }
+      return rows;
+    }
+
+    function buildSlipUrl(item) {
+      const p = new URLSearchParams();
+      if (item.epoch > 0) p.set('ts', String(item.epoch));
+      if (item.serial) p.set('no', item.serial);
+      if (item.dateStr) p.set('date', item.dateStr);
+      if (item.timeStr) p.set('time', item.timeStr);
+      p.set('f', item.sender);
+      p.set('t', item.receiver);
+      p.set('m', item.message);
+      if (item.officer) p.set('sig', item.officer);
+      return '/slip?' + p.toString();
+    }
+
+    function render() {
+      const q = elSearch.value.trim().toLowerCase();
+      const filtered = allRows.filter(r => {
+        if (!q) return true;
+        return (r.serial + ' ' + r.sender + ' ' + r.receiver + ' ' + r.message + ' ' + r.officer)
+          .toLowerCase().includes(q);
+      });
+      elList.innerHTML = '';
+      if (!filtered.length) {
+        const div = document.createElement('div');
+        div.className = 'empty';
+        div.textContent = allRows.length ? 'ไม่พบรายการที่ค้นหา' : 'ยังไม่มีประวัติใบโทรเลขในเครื่อง';
+        elList.appendChild(div);
+        return;
+      }
+
+      // แสดงรายการล่าสุดขึ้นก่อน
+      filtered.slice().reverse().forEach(item => {
+        const card = document.createElement('div');
+        card.className = 'log-item';
+
+        const top = document.createElement('div');
+        top.className = 'log-top';
+        const serialSpan = document.createElement('span');
+        serialSpan.textContent = item.serial || `#${item.rowIdx + 1}`;
+        const timeSpan = document.createElement('span');
+        timeSpan.className = 'log-time';
+        timeSpan.textContent = [item.dateStr, item.timeStr].filter(Boolean).join(' • ');
+        top.append(serialSpan, timeSpan);
+
+        const msg = document.createElement('div');
+        msg.className = 'log-msg';
+        msg.textContent = item.message;
+
+        const meta = document.createElement('div');
+        meta.className = 'log-meta';
+        meta.innerHTML = '';
+        const s1 = document.createElement('span');
+        s1.textContent = `ผู้ส่ง: ${item.sender}`;
+        const s2 = document.createElement('span');
+        s2.textContent = `ผู้รับ: ${item.receiver}`;
+        meta.append(s1, s2);
+        if (item.officer) {
+          const s3 = document.createElement('span');
+          s3.textContent = `จนท.: ${item.officer}`;
+          meta.append(s3);
+        }
+
+        const actions = document.createElement('div');
+        actions.className = 'log-actions';
+
+        const link = document.createElement('a');
+        link.className = 'btn-png';
+        link.href = buildSlipUrl(item);
+        link.target = '_blank';
+        link.textContent = '💾 เปิด / โหลดใบ PNG';
+
+        const del = document.createElement('button');
+        del.type = 'button';
+        del.className = 'btn-del';
+        del.textContent = '🗑 ลบ';
+        del.onclick = () => deleteRow(item);
+
+        actions.append(link, del);
+        card.append(top, msg, meta, actions);
+        elList.appendChild(card);
+      });
+    }
+
+    async function loadData() {
+      setStatus('กำลังโหลดประวัติจากบอร์ด ESP32...');
+      try {
+        const [csvRes, metaRes] = await Promise.all([
+          fetch('/api/logs', { cache: 'no-store' }),
+          fetch('/api/logs/meta', { cache: 'no-store' })
+        ]);
+        const csvText = await csvRes.text();
+        const meta = await metaRes.json();
+        allRows = parseCsv(csvText);
+        elCount.textContent = String(allRows.length);
+        elSeq.textContent = String(meta.seq ?? 0);
+        elSize.textContent = meta.bytes >= 1024
+          ? (meta.bytes / 1024).toFixed(1) + ' KB'
+          : (meta.bytes || 0) + ' B';
+        render();
+        setStatus(`โหลดประวัติเรียบร้อย (${allRows.length} รายการ)`, 'ok');
+      } catch (e) {
+        setStatus('เชื่อมต่อบอร์ดไม่ได้ กรุณาเช็ก Wi-Fi', 'err');
+      }
+    }
+
+    async function deleteRow(item) {
+      if (!confirm(`ต้องการลบใบโทรเลข "${item.message}" (${item.serial}) ใช่ไหม?`)) return;
+      setStatus('กำลังลบรายการ...');
+      try {
+        const body = new URLSearchParams({ row: String(item.rowIdx) });
+        const r = await fetch('/api/logs/delete', { method: 'POST', body });
+        const d = await r.json();
+        if (d.ok) {
+          await loadData();
+          setStatus('ลบรายการเรียบร้อยแล้ว', 'ok');
+        } else {
+          setStatus(d.error || 'ลบไม่สำเร็จ', 'err');
+        }
+      } catch (e) {
+        setStatus('เชื่อมต่อบอร์ดไม่ได้', 'err');
+      }
+    }
+
+    document.getElementById('btnRefresh').onclick = loadData;
+    elSearch.oninput = render;
+
+    document.getElementById('btnResetSeq').onclick = async () => {
+      if (!confirm('รีเซ็ตเลขที่ใบโทรเลขกลับเป็น 0 ใช่ไหม? (ประวัติเดิมจะยังอยู่)')) return;
+      try {
+        const r = await fetch('/api/logs/reset_seq', { method: 'POST' });
+        const d = await r.json();
+        if (d.ok) { await loadData(); setStatus('รีเซ็ตเลขที่ใบกลับเป็น 0 แล้ว', 'ok'); }
+      } catch (e) { setStatus('เชื่อมต่อบอร์ดไม่ได้', 'err'); }
+    };
+
+    document.getElementById('btnClearLogs').onclick = async () => {
+      if (!confirm('ยืนยันล้างประวัติใบโทรเลขทั้งหมด? (กู้คืนไม่ได้)')) return;
+      try {
+        const body = new URLSearchParams({ resetSeq: '0' });
+        const r = await fetch('/api/logs/clear', { method: 'POST', body });
+        const d = await r.json();
+        if (d.ok) { await loadData(); setStatus('ล้างประวัติทั้งหมดเรียบร้อยแล้ว', 'ok'); }
+      } catch (e) { setStatus('เชื่อมต่อบอร์ดไม่ได้', 'err'); }
+    };
+
+    document.getElementById('btnResetAll').onclick = async () => {
+      if (!confirm('ยืนยันล้างประวัติทั้งหมด และรีเซ็ตเลขที่ใบโทรเลขกลับเป็น 0?')) return;
+      try {
+        const body = new URLSearchParams({ resetSeq: '1' });
+        const r = await fetch('/api/logs/clear', { method: 'POST', body });
+        const d = await r.json();
+        if (d.ok) { await loadData(); setStatus('ล้างประวัติและรีเซ็ตเลขที่ใบกลับเป็น 0 เรียบร้อย!', 'ok'); }
+      } catch (e) { setStatus('เชื่อมต่อบอร์ดไม่ได้', 'err'); }
+    };
+
+    loadData();
+  </script>
+</body>
+</html>
