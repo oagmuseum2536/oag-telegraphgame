@@ -66,5 +66,7 @@
 // ---------------- 6. TIMING & AUDIO ----------------
 #define DEBOUNCE_MS        25
 #define DOT_DASH_MS        210  // กดสั้น < 210ms = จุด (.), กดค้าง >= 210ms = ขีด (-)
-#define TONE_FREQ_HZ       680
+#define TONE_FREQ_HZ       700  // ความถี่มาตรฐาน CW Radio Telegraph (600-750Hz, นิยม 700Hz)
+#define DEFAULT_SPEAKER_VOL 35  // ระดับเสียงลำโพงเริ่มต้น 0-100% (นุ่มนวลไม่ดังเกินไป)
+#define MORSE_UNIT_MS      80   // จังหวะมาตรฐาน ITU 1:3:1:3 (~15 WPM: จุด 80ms, ขีด 240ms)
 #define MAX_FIELD_CHARS    18   // จำกัดความยาวอักขระแต่ละช่อง (ตรงกับตัวจำลอง)

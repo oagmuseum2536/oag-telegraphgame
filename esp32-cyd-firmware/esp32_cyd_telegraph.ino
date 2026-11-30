@@ -19,6 +19,9 @@
 #include <TFT_eSPI.h>
 #include <qrcode.h>
 #include <time.h>
+#include <math.h>
+#include <soc/rtc_io_reg.h>
+#include <soc/soc.h>
 
 #include "config.h"
 #include "thai_era_time.h"
@@ -612,11 +615,109 @@ void connectWiFiAndNTP() {
 }
 
 // ============================================================================
-// AUDIO HELPERS (680Hz -> GPIO 26 -> SC8002B Amp -> 8Ω 2W Speaker)
+// CW RADIO TELEGRAPH DAC AUDIO SYNTHESIZER (GPIO 26 DAC2 -> SC8002B Amp)
+// - คลื่นไซน์บริสุทธิ์ 700Hz (CW Radio Telegraph แท้ ไม่แตกพร่าเหมือน Square wave)
+// - Soft Attack/Release 5ms (Key-click filter ไม่มีเสียงป๊อกตอนกด/ปล่อย)
+// - ปรับความดังได้ 0-100% บันทึกถาวรใน NVS
 // ============================================================================
-void startMorseTone() { tone(PIN_SPEAKER, TONE_FREQ_HZ); }
-void stopMorseTone()  { noTone(PIN_SPEAKER); }
-void playErrorTone()  { tone(PIN_SPEAKER, 170, 140); }
+static constexpr uint32_t AUDIO_TICK_US = 62;       // ~16,129 Hz sample rate
+static constexpr uint32_t AUDIO_SR_HZ   = 16129;
+static int8_t  SINE_LUT[256];
+static hw_timer_t* audioTimer = nullptr;
+
+static volatile uint16_t audioPhase = 0;
+static volatile uint16_t audioPhaseStep = (uint16_t)((TONE_FREQ_HZ * 65536UL) / AUDIO_SR_HZ);
+static volatile uint16_t audioEnv = 0;       // 0..256 (soft 5ms envelope)
+static volatile bool     audioGate = false;
+static volatile uint8_t  audioVolScale = 0;  // 0..127 (perceptual curve)
+static volatile uint32_t audioAutoStopSamples = 0;
+int speakerVolume = DEFAULT_SPEAKER_VOL;     // 0..100%
+
+static void IRAM_ATTR onAudioTimer() {
+  if (audioAutoStopSamples > 0) {
+    audioAutoStopSamples--;
+    if (audioAutoStopSamples == 0) {
+      audioGate = false;
+    }
+  }
+  if (audioGate) {
+    if (audioEnv < 256) {
+      uint16_t next = audioEnv + 3;
+      audioEnv = (next > 256) ? 256 : next;
+    }
+  } else if (audioEnv > 0) {
+    audioEnv = (audioEnv > 3) ? (audioEnv - 3) : 0;
+  }
+
+  uint32_t dacVal = 128;
+  if (audioEnv > 0 && audioVolScale > 0) {
+    audioPhase += audioPhaseStep;
+    int32_t s = SINE_LUT[audioPhase >> 8];
+    int32_t amp = (s * (int32_t)audioEnv * (int32_t)audioVolScale) >> 15;
+    dacVal = (uint32_t)(128 + amp);
+  }
+  SET_PERI_REG_BITS(RTC_IO_PAD_DAC2_REG, RTC_IO_PDAC2_DAC, dacVal, RTC_IO_PDAC2_DAC_S);
+}
+
+void applySpeakerVolume(int vol, bool saveNvs) {
+  vol = constrain(vol, 0, 100);
+  speakerVolume = vol;
+  if (vol == 0) {
+    audioVolScale = 0;
+  } else {
+    // ใช้เส้นโค้งกำลัง ~1.7 เพื่อให้หูคนรับรู้ระดับเสียงค่อยๆ เพิ่มขึ้นอย่างนุ่มนวล
+    float norm = (float)vol / 100.0f;
+    int scaled = (int)roundf(powf(norm, 1.7f) * 118.0f);
+    if (scaled < 2) scaled = 2;
+    audioVolScale = (uint8_t)constrain(scaled, 2, 120);
+  }
+  if (saveNvs) {
+    prefs.begin("oag_cfg", false);
+    prefs.putInt("vol", speakerVolume);
+    prefs.end();
+  }
+}
+
+void initSpeakerDAC() {
+  for (int i = 0; i < 256; i++) {
+    SINE_LUT[i] = (int8_t)roundf(sinf((float)i * 2.0f * (float)M_PI / 256.0f) * 127.0f);
+  }
+  prefs.begin("oag_cfg", true);
+  int savedVol = prefs.getInt("vol", DEFAULT_SPEAKER_VOL);
+  prefs.end();
+  applySpeakerVolume(savedVol, false);
+
+  // เปิดวงจร DAC2 บน GPIO 26 ที่ระดับกึ่งกลาง 128 (กันเสียงป๊อก)
+  dacWrite(PIN_SPEAKER, 128);
+  audioTimer = timerBegin(1000000);
+  timerAttachInterrupt(audioTimer, &onAudioTimer);
+  timerAlarm(audioTimer, AUDIO_TICK_US, true, 0);
+}
+
+void startMorseTone() {
+  audioAutoStopSamples = 0;
+  audioPhaseStep = (uint16_t)((TONE_FREQ_HZ * 65536UL) / AUDIO_SR_HZ);
+  audioGate = true;
+}
+
+void stopMorseTone() {
+  audioAutoStopSamples = 0;
+  audioGate = false;
+}
+
+void playTimedTone(uint16_t freqHz, uint16_t durationMs) {
+  audioPhaseStep = (uint16_t)(((uint32_t)freqHz * 65536UL) / AUDIO_SR_HZ);
+  audioAutoStopSamples = ((uint32_t)durationMs * AUDIO_SR_HZ) / 1000UL;
+  audioGate = true;
+}
+
+void playErrorTone() {
+  playTimedTone(190, 140);
+}
+
+void playTestBeep() {
+  playTimedTone(TONE_FREQ_HZ, MORSE_UNIT_MS);
+}
 
 void delayWithWeb(unsigned long ms) {
   unsigned long t0 = millis();
@@ -626,17 +727,19 @@ void delayWithWeb(unsigned long ms) {
   }
 }
 
+// ทวนเสียงรหัสมอร์สตามมาตรฐานสากล ITU 1:3:1:3 (จุด=1, ขีด=3, เว้นในตัว=1, เว้นระหว่างตัว=3)
 void replayAllMorse() {
-  delayWithWeb(250);
+  delayWithWeb(220);
   for (int i = 0; i < stepCount; i++) {
     String code = steps[i].code;
     for (size_t j = 0; j < code.length(); j++) {
-      tone(PIN_SPEAKER, TONE_FREQ_HZ);
-      delayWithWeb(code[j] == '.' ? 90 : 250);
-      noTone(PIN_SPEAKER);
-      delayWithWeb(75);
+      startMorseTone();
+      delayWithWeb(code[j] == '.' ? MORSE_UNIT_MS : (MORSE_UNIT_MS * 3));
+      stopMorseTone();
+      delayWithWeb(MORSE_UNIT_MS);
     }
-    delayWithWeb(170);
+    // เว้นเพิ่มอีก 2 หน่วย รวมกับ 1 หน่วยหลังสัญลักษณ์สุดท้าย = 3 หน่วยระหว่างตัวอักษร
+    delayWithWeb(MORSE_UNIT_MS * 2);
   }
 }
 
@@ -1531,11 +1634,29 @@ void setupWebRemote() {
     handleMorseKeyRelease(ms);
   });
 
+  // ปรับระดับเสียงลำโพงบอร์ด ESP32 (0-100%, บันทึกถาวรใน NVS)
+  webServer.on("/api/volume", HTTP_GET, []() {
+    webServer.sendHeader("Cache-Control", "no-store");
+    webServer.send(200, "application/json", "{\"vol\":" + String(speakerVolume) + "}");
+  });
+
+  webServer.on("/api/volume", HTTP_POST, []() {
+    if (webServer.hasArg("vol")) {
+      int v = webServer.arg("vol").toInt();
+      applySpeakerVolume(v, true);
+    }
+    if (webServer.arg("test") == "1") {
+      playTestBeep();
+    }
+    webServer.send(200, "application/json", "{\"ok\":true,\"vol\":" + String(speakerVolume) + "}");
+  });
+
   webServer.on("/api/status", HTTP_GET, []() {
     bool hasSlip = (currentScreen == SCREEN_SLIP || currentScreen == SCREEN_QR);
     String json = "{\"screen\":" + String((int)currentScreen) +
                   ",\"hasSlip\":" + String(hasSlip ? "true" : "false") +
                   ",\"replayId\":" + String(replayCounter) +
+                  ",\"vol\":" + String(speakerVolume) +
                   ",\"morse\":\"" + currentMorseRaw + "\"" +
                   ",\"qrUrl\":\"" + lastSlip.qrUrl + "\"}";
     webServer.send(200, "application/json", json);
@@ -1555,7 +1676,7 @@ void setup() {
   pinMode(TFT_BL_PIN, OUTPUT);
   digitalWrite(TFT_BL_PIN, HIGH);
   pinMode(PIN_MORSE_KEY, INPUT_PULLUP);
-  pinMode(PIN_SPEAKER, OUTPUT);
+  initSpeakerDAC();
 
   tft.init();
   tft.setRotation(1);
