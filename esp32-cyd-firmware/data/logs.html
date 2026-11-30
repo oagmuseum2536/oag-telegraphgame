@@ -108,13 +108,23 @@
 <body>
   <div class="wrap">
     <div class="hdr">
-      <h1>ประวัติใบโทรเลขย้อนหลัง</h1>
-      <p>ดูรายการ เปิดโหลดใบ PNG ลบทีละรายการ หรือรีเซ็ตระบบ</p>
+      <h1>ประวัติและสถิติใบโทรเลข</h1>
+      <p>สรุปยอดผู้เข้าชม ดาวน์โหลด Excel (.csv) เปิดโหลดใบ PNG หรือจัดการรายการ</p>
       <div class="stats">
         <div class="stat-box">
-          <div id="stCount" class="stat-num">0</div>
-          <div class="stat-lbl">รายการในเครื่อง</div>
+          <div id="stToday" class="stat-num">0</div>
+          <div class="stat-lbl">วันนี้ (ฉบับ)</div>
         </div>
+        <div class="stat-box">
+          <div id="stMonth" class="stat-num">0</div>
+          <div class="stat-lbl">เดือนนี้ (ฉบับ)</div>
+        </div>
+        <div class="stat-box">
+          <div id="stCount" class="stat-num">0</div>
+          <div class="stat-lbl">ทั้งหมด (ฉบับ)</div>
+        </div>
+      </div>
+      <div class="stats" style="grid-template-columns:1fr 1fr; margin-top:8px;">
         <div class="stat-box">
           <div id="stSeq" class="stat-num">0</div>
           <div class="stat-lbl">เลขที่ใบล่าสุด</div>
@@ -153,6 +163,8 @@
     const elList = document.getElementById('logList');
     const elSearch = document.getElementById('searchBox');
     const elStatus = document.getElementById('statusBox');
+    const elToday = document.getElementById('stToday');
+    const elMonth = document.getElementById('stMonth');
     const elCount = document.getElementById('stCount');
     const elSeq = document.getElementById('stSeq');
     const elSize = document.getElementById('stSize');
@@ -295,6 +307,22 @@
         const csvText = await csvRes.text();
         const meta = await metaRes.json();
         allRows = parseCsv(csvText);
+
+        // คำนวณยอดผู้เล่น วันนี้ / เดือนนี้ / ทั้งหมด จาก epoch
+        const now = new Date();
+        const curY = now.getFullYear(), curM = now.getMonth(), curD = now.getDate();
+        let cntToday = 0, cntMonth = 0;
+        for (const r of allRows) {
+          if (r.epoch > 1000000000) {
+            const dt = new Date(r.epoch * 1000);
+            if (dt.getFullYear() === curY && dt.getMonth() === curM) {
+              cntMonth++;
+              if (dt.getDate() === curD) cntToday++;
+            }
+          }
+        }
+        elToday.textContent = String(cntToday);
+        elMonth.textContent = String(cntMonth);
         elCount.textContent = String(allRows.length);
         elSeq.textContent = String(meta.seq ?? 0);
         elSize.textContent = meta.bytes >= 1024

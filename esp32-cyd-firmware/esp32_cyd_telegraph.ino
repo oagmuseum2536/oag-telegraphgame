@@ -41,6 +41,10 @@
 #define COL_STAMP       0x88E3 // #8f1d1d ตราประทับสีแดง
 
 #define TOUCH_Z_THRESHOLD 65
+#define IDLE_RESET_MS     150000UL // รีเซ็ตกลับหน้าแรกอัตโนมัติเมื่อไม่มีการใช้งาน 2.5 นาที
+#define IDLE_DIM_MS       300000UL // หรี่ไฟจอเหลือ 10% อัตโนมัติเมื่อไม่มีการใช้งาน 5 นาที
+#define BL_BRIGHT_FULL    255
+#define BL_BRIGHT_DIM     26       // ~10% ของ 255
 
 // ---------------- OBJECTS ----------------
 TFT_eSPI tft = TFT_eSPI();
@@ -140,6 +144,24 @@ unsigned long lastTouchMs = 0;
 bool wasTouching = false;
 bool touchKeyHolding = false;
 unsigned long touchKeyStartMs = 0;
+
+// สถานะจับเวลาพักหน้าจอ (Auto-Reset Idle + Auto-Dim Backlight)
+unsigned long lastActivityMs = 0;
+bool idleResetDone = false;
+bool isScreenDimmed = false;
+
+void setBacklightBrightness(uint8_t duty) {
+  ledcWrite(TFT_BL_PIN, duty);
+}
+
+void recordActivity() {
+  lastActivityMs = millis();
+  idleResetDone = false;
+  if (isScreenDimmed) {
+    isScreenDimmed = false;
+    setBacklightBrightness(BL_BRIGHT_FULL);
+  }
+}
 
 // ============================================================================
 // SMOOTH THAI FONT SWITCHER (LittleFS)
@@ -1368,6 +1390,7 @@ void setupWebRemote() {
   });
 
   webServer.on("/api/draft", HTTP_POST, []() {
+    recordActivity();
     fields[FIELD_SENDER]   = webServer.arg("sender");   fields[FIELD_SENDER].trim();
     fields[FIELD_RECEIVER] = webServer.arg("receiver"); fields[FIELD_RECEIVER].trim();
     fields[FIELD_MESSAGE]  = webServer.arg("message");  fields[FIELD_MESSAGE].trim();
@@ -1381,6 +1404,7 @@ void setupWebRemote() {
   });
 
   webServer.on("/api/send", HTTP_POST, []() {
+    recordActivity();
     String s = webServer.arg("sender");   s.trim();
     String r = webServer.arg("receiver"); r.trim();
     String m = webServer.arg("message");  m.trim();
@@ -1402,6 +1426,7 @@ void setupWebRemote() {
   });
 
   webServer.on("/api/action", HTTP_POST, []() {
+    recordActivity();
     String cmd = webServer.arg("cmd");
     webServer.send(200, "application/json", "{\"ok\":true}");
     if (cmd == "new") {
@@ -1628,6 +1653,7 @@ void setupWebRemote() {
 
   // รับการเคาะรหัสมอร์สจากปุ่มบนมือถือ (ใช้แทนปุ่ม EB2F-11M ได้ทันที)
   webServer.on("/api/key", HTTP_POST, []() {
+    recordActivity();
     unsigned long ms = (unsigned long)webServer.arg("ms").toInt();
     if (ms < 20) ms = 80;
     webServer.send(200, "application/json", "{\"ok\":true}");
@@ -1673,8 +1699,9 @@ void setup() {
   Serial.begin(115200);
   delay(200);
 
-  pinMode(TFT_BL_PIN, OUTPUT);
-  digitalWrite(TFT_BL_PIN, HIGH);
+  // ตั้งค่า PWM Backlight GPIO 21 (รองรับโหมดถนอมจอหรี่แสง 10% เมื่อพักใช้งาน 5 นาที)
+  ledcAttach(TFT_BL_PIN, 5000, 8);
+  setBacklightBrightness(BL_BRIGHT_FULL);
   pinMode(PIN_MORSE_KEY, INPUT_PULLUP);
   initSpeakerDAC();
 
@@ -1714,13 +1741,44 @@ void setup() {
 
   connectWiFiAndNTP();
   setupWebRemote();
+  lastActivityMs = millis();
   currentScreen = SCREEN_MENU;
   drawMenuScreen();
+}
+
+void checkIdleTimers() {
+  unsigned long idle = millis() - lastActivityMs;
+
+  // 1. รีเซ็ตกลับหน้าแรกอัตโนมัติเมื่อไม่มีการใช้งานเกิน 2.5 นาที (ป้องกันค้างหน้าเคาะ/QR/พิมพ์ค้าง)
+  if (!idleResetDone && idle > IDLE_RESET_MS) {
+    idleResetDone = true;
+    bool hasDraft = fields[0].length() || fields[1].length() || fields[2].length();
+    if (currentScreen == SCREEN_KEYING || currentScreen == SCREEN_SLIP ||
+        currentScreen == SCREEN_QR || (currentScreen == SCREEN_FORM && hasDraft)) {
+      stopMorseTone();
+      touchKeyHolding = false;
+      fields[FIELD_SENDER] = "";
+      fields[FIELD_RECEIVER] = "";
+      fields[FIELD_MESSAGE] = "";
+      stepCount = 0;
+      currentScreen = SCREEN_FORM;
+      drawFormScreen();
+      Serial.println("[IDLE] Auto-reset to blank form after 2.5 min");
+    }
+  }
+
+  // 2. โหมดถนอมจอ: หรี่ไฟ Backlight เหลือ 10% เมื่อไม่มีการใช้งานเกิน 5 นาที
+  if (!isScreenDimmed && idle > IDLE_DIM_MS) {
+    isScreenDimmed = true;
+    setBacklightBrightness(BL_BRIGHT_DIM);
+    Serial.println("[IDLE] Screen dimmed to 10% after 5 min");
+  }
 }
 
 void loop() {
   webServer.handleClient();
   handleSerialCommands();
+  checkIdleTimers();
 
   // 1. ปุ่มหัวเห็ด EB2F-11M
   int raw = digitalRead(PIN_MORSE_KEY);
@@ -1730,10 +1788,13 @@ void loop() {
   }
   if ((millis() - lastDebounceTime) > DEBOUNCE_MS) {
     if (raw == LOW && !keyPressed) {
+      bool wasDim = isScreenDimmed;
+      recordActivity();
       keyPressed = true;
       keyPressStart = millis();
-      if (currentScreen == SCREEN_KEYING) startMorseTone();
+      if (!wasDim && currentScreen == SCREEN_KEYING) startMorseTone();
     } else if (raw == HIGH && keyPressed) {
+      recordActivity();
       keyPressed = false;
       stopMorseTone();
       handleMorseKeyRelease(millis() - keyPressStart);
@@ -1746,6 +1807,7 @@ void loop() {
 
   if (currentScreen == SCREEN_KEYING && touchKeyHolding) {
     if (!touching) {
+      recordActivity();
       touchKeyHolding = false;
       wasTouching = false;
       stopMorseTone();
@@ -1761,8 +1823,11 @@ void loop() {
   }
 
   if (!wasTouching && (millis() - lastTouchMs) > 120) {
+    bool wasDim = isScreenDimmed;
+    recordActivity();
     wasTouching = true;
     lastTouchMs = millis();
+    if (wasDim) return; // แตะครั้งแรกตอนจอหรี่ ให้แค่ปลุกจอสว่าง 100% โดยไม่เผลอกดปุ่ม
 
     if (currentScreen == SCREEN_MENU) {
       handleMenuTouch(tx, ty);
