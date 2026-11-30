@@ -51,13 +51,39 @@
       background:linear-gradient(135deg, #ecc962, #b88b1e);
     }
     .btn-row { display:grid; grid-template-columns:1fr 1fr 1fr; gap:8px; }
-    .top-tools { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+    .top-tools { display:grid; grid-template-columns:1fr 1fr 1fr; gap:8px; }
     .tool-btn {
-      padding:11px 8px; border-radius:10px; border:1px solid rgba(212,175,55,.45);
+      padding:11px 6px; border-radius:10px; border:1px solid rgba(212,175,55,.45);
       background:#181e2c; color:#e5e7eb; font-size:13px; font-weight:700; cursor:pointer;
     }
     .tool-btn.on { border-color:#22c55e; color:#86efac; background:#12241a; }
     .tool-btn.off { border-color:#6b7280; color:#9ca3af; }
+    .tool-btn.lang { border-color:var(--gold); color:var(--gold); }
+    body.kiosk-locked .staff-only { display:none !important; }
+    .pin-modal {
+      position:fixed; inset:0; background:rgba(0,0,0,.78); display:none;
+      align-items:center; justify-content:center; padding:20px; z-index:99;
+    }
+    .pin-modal.open { display:flex; }
+    .pin-box {
+      width:100%; max-width:340px; background:var(--card);
+      border:1px solid var(--gold); border-radius:18px; padding:20px;
+      text-align:center; display:flex; flex-direction:column; gap:12px;
+    }
+    .pin-box h2 { margin:0; font-size:18px; color:var(--gold); }
+    .pin-box p { margin:0; font-size:13px; color:var(--muted); }
+    .pin-dots {
+      font-size:28px; letter-spacing:12px; padding:10px; border-radius:10px;
+      background:#0e121b; border:1px solid rgba(255,255,255,.15); color:var(--gold);
+      min-height:54px; display:flex; align-items:center; justify-content:center;
+    }
+    .pin-pad { display:grid; grid-template-columns:repeat(3, 1fr); gap:8px; }
+    .pin-key {
+      padding:14px 0; border-radius:10px; border:1px solid rgba(255,255,255,.16);
+      background:#1f2636; color:#fff; font-size:20px; font-weight:800; cursor:pointer;
+    }
+    .pin-key:active { background:var(--gold); color:#111; }
+    .pin-err { font-size:13px; color:#fca5a5; min-height:18px; }
     .vol-bar {
       display:flex; align-items:center; gap:8px;
       background:var(--card); border:1px solid rgba(212,175,55,.32);
@@ -179,16 +205,17 @@
 <body>
   <div class="wrap">
     <div class="hdr">
-      <h1>ระบบโทรเลขกรมอัยการ</h1>
-      <p>พิพิธภัณฑ์อัยการไทย • กรมอัยการ</p>
+      <h1 id="hdrTitle">ระบบโทรเลขกรมอัยการ</h1>
+      <p id="hdrSub">พิพิธภัณฑ์อัยการไทย • กรมอัยการ</p>
     </div>
 
     <div class="top-tools">
-      <button id="btnSound" class="tool-btn on" type="button">🔊 เสียงมือถือ: เปิด</button>
-      <button id="btnFull" class="tool-btn" type="button">⛶ ขยายเต็มจอ</button>
+      <button id="btnSound" class="tool-btn on" type="button">🔊 เสียง: เปิด</button>
+      <button id="btnFull" class="tool-btn" type="button">⛶ เต็มจอ</button>
+      <button id="btnLang" class="tool-btn lang" type="button">🌐 TH / EN</button>
     </div>
 
-    <div class="vol-bar">
+    <div class="vol-bar staff-only">
       <span class="vol-lbl">🔉 ลำโพงบอร์ด</span>
       <button id="btnVolDown" class="vol-btn" type="button">−</button>
       <input id="volSlider" class="vol-slider" type="range" min="0" max="100" step="5" value="35" />
@@ -200,51 +227,226 @@
     <div class="card">
       <div class="name-row">
         <div>
-          <label for="sender">ชื่อผู้ส่ง</label>
+          <label id="lblSender" for="sender">ชื่อผู้ส่ง</label>
           <input id="sender" maxlength="18" placeholder="พิมพ์ชื่อผู้ส่ง..." />
         </div>
         <div>
-          <label for="receiver">ชื่อผู้รับ</label>
+          <label id="lblReceiver" for="receiver">ชื่อผู้รับ</label>
           <input id="receiver" maxlength="18" placeholder="พิมพ์ชื่อผู้รับ..." />
         </div>
       </div>
       <div>
-        <label for="message">ข้อความโทรเลข</label>
+        <label id="lblMessage" for="message">ข้อความโทรเลข</label>
         <input id="message" maxlength="18" placeholder="พิมพ์ข้อความ หรือแตะคำแนะนำด้านล่าง..." />
         <div id="chips" class="chips"></div>
       </div>
       <button id="btnSend" class="btn-main">ส่งไปที่เครื่องเคาะโทรเลข</button>
     </div>
 
-    <div id="keyCard" class="key-card">
+    <div id="keyCard" class="key-card staff-only">
       <button id="morseBtn" class="morse-btn" type="button">กดเคาะ<br/>มอร์ส</button>
       <div id="keyHint" class="key-hint">กดสั้น (&lt;210ms) = จุด (•) | กดค้าง = ขีด (—)</div>
     </div>
 
     <div class="btn-row">
-      <button class="btn-sub" onclick="doAct('replay')">ทวนเสียง</button>
-      <button class="btn-sub" onclick="doAct('qr')">เปิด QR</button>
-      <button class="btn-sub" onclick="doAct('new')">ฉบับใหม่</button>
+      <button id="btnReplay" class="btn-sub" onclick="doAct('replay')">ทวนเสียง</button>
+      <button id="btnQr" class="btn-sub" onclick="doAct('qr')">เปิด QR</button>
+      <button id="btnNew" class="btn-sub" onclick="doAct('new')">ฉบับใหม่</button>
     </div>
 
     <div id="statusBox" class="status">พร้อมเชื่อมต่อเครื่องเคาะโทรเลข</div>
     <a id="qrLink" class="qr-link" target="_blank">💾 เปิดใบโทรเลข PNG เพื่อดาวน์โหลด</a>
     <div class="footer-links">
-      <button id="btnToggleKey" class="link-btn" type="button">แสดงปุ่มเคาะสำรอง</button>
-      <a href="/logs" class="link-btn">ประวัติ</a>
-      <a href="/officers" class="link-btn">เจ้าหน้าที่</a>
-      <a href="/wifi" class="link-btn">ตั้งค่า Wi-Fi</a>
+      <button id="btnToggleKey" class="link-btn staff-only" type="button">แสดงปุ่มเคาะสำรอง</button>
+      <a href="/wall" target="_blank" class="link-btn staff-only">จอทีวี (/wall)</a>
+      <a href="/logs" class="link-btn staff-only">ประวัติ</a>
+      <a href="/officers" class="link-btn staff-only">เจ้าหน้าที่</a>
+      <a href="/wifi" class="link-btn staff-only">ตั้งค่า Wi-Fi</a>
+      <button id="btnKioskLock" class="link-btn" type="button">🔒 ล็อคโหมดผู้เข้าชม</button>
+    </div>
+  </div>
+
+  <div id="pinModal" class="pin-modal">
+    <div class="pin-box">
+      <h2>🔐 ปลดล็อคโหมดเจ้าหน้าที่</h2>
+      <p>กรอกรหัส PIN 4 หลักเพื่อเปิดเมนูตั้งค่า</p>
+      <div id="pinDots" class="pin-dots"></div>
+      <div id="pinErr" class="pin-err"></div>
+      <div class="pin-pad">
+        <button class="pin-key" type="button" onclick="pinPress('1')">1</button>
+        <button class="pin-key" type="button" onclick="pinPress('2')">2</button>
+        <button class="pin-key" type="button" onclick="pinPress('3')">3</button>
+        <button class="pin-key" type="button" onclick="pinPress('4')">4</button>
+        <button class="pin-key" type="button" onclick="pinPress('5')">5</button>
+        <button class="pin-key" type="button" onclick="pinPress('6')">6</button>
+        <button class="pin-key" type="button" onclick="pinPress('7')">7</button>
+        <button class="pin-key" type="button" onclick="pinPress('8')">8</button>
+        <button class="pin-key" type="button" onclick="pinPress('9')">9</button>
+        <button class="pin-key" type="button" onclick="closePinModal()">ยกเลิก</button>
+        <button class="pin-key" type="button" onclick="pinPress('0')">0</button>
+        <button class="pin-key" type="button" onclick="pinBack()">⌫</button>
+      </div>
     </div>
   </div>
 
   <script>
-    const SUGGEST = ['ขอความเป็นธรรม', 'แจ้งเหตุด่วน', 'สวัสดี ร.ศ. ๒๔๕', 'สวัสดีปีใหม่', 'คิดถึง', 'โชคดี'];
+    const STAFF_PIN = '1234';
+    const I18N = {
+      th: {
+        title: 'ระบบโทรเลขกรมอัยการ',
+        sub: 'พิพิธภัณฑ์อัยการไทย • กรมอัยการ',
+        soundOn: '🔊 เสียง: เปิด',
+        soundOff: '🔇 เสียง: ปิด',
+        full: '⛶ เต็มจอ',
+        exitFull: '✕ ออกเต็มจอ',
+        langBtn: '🇹🇭 ไทย → EN',
+        senderLbl: 'ชื่อผู้ส่ง',
+        senderPh: 'พิมพ์ชื่อผู้ส่ง...',
+        receiverLbl: 'ชื่อผู้รับ',
+        receiverPh: 'พิมพ์ชื่อผู้รับ...',
+        msgLbl: 'ข้อความโทรเลข',
+        msgPh: 'พิมพ์ข้อความ หรือแตะคำแนะนำด้านล่าง...',
+        sendBtn: 'ส่งไปที่เครื่องเคาะโทรเลข',
+        replayBtn: 'ทวนเสียง',
+        qrBtn: 'เปิด QR',
+        newBtn: 'ฉบับใหม่',
+        ready: 'พร้อมเชื่อมต่อเครื่องเคาะโทรเลข',
+        qrLink: '💾 เปิดใบโทรเลข PNG เพื่อดาวน์โหลด',
+        lockBtn: '🔒 ล็อคโหมดผู้เข้าชม',
+        unlockBtn: '🔐 ปลดล็อคเจ้าหน้าที่',
+        errEmpty: 'กรุณาพิมพ์ข้อความ หรือเลือกคำแนะนำก่อนครับ',
+        sending: 'กำลังส่งข้อความไปยังหน้าจอ ESP32...',
+        sentOk: 'ส่งขึ้นจอเรียบร้อย! กดเคาะปุ่มหัวเห็ด EB2F-11M ได้เลย',
+        connErr: 'เชื่อมต่อบอร์ดไม่ได้ กรุณาเช็ก Wi-Fi',
+        newOk: 'ล้างข้อมูลพร้อมสำหรับฉบับใหม่แล้ว',
+        replayOk: 'กำลังทวนเสียงรหัสมอร์ส...',
+        qrOk: 'เปิดหน้า QR Code บนจอ ESP32 แล้ว',
+        actErr: 'ส่งคำสั่งไม่สำเร็จ',
+        suggest: ['ขอความเป็นธรรม', 'แจ้งเหตุด่วน', 'สวัสดี ร.ศ. ๒๔๕', 'สวัสดีปีใหม่', 'คิดถึง', 'โชคดี']
+      },
+      en: {
+        title: 'OAG Telegraph System',
+        sub: 'Thai Prosecution Museum • R.S. 245',
+        soundOn: '🔊 Sound: ON',
+        soundOff: '🔇 Sound: OFF',
+        full: '⛶ Fullscreen',
+        exitFull: '✕ Exit Full',
+        langBtn: '🇬🇧 EN → ไทย',
+        senderLbl: 'Sender Name',
+        senderPh: 'Enter sender name...',
+        receiverLbl: 'Receiver Name',
+        receiverPh: 'Enter receiver name...',
+        msgLbl: 'Telegram Message',
+        msgPh: 'Type message or tap a suggestion below...',
+        sendBtn: 'Send to Morse Telegraph Key',
+        replayBtn: 'Replay',
+        qrBtn: 'Show QR',
+        newBtn: 'New Slip',
+        ready: 'Ready to connect to Telegraph Station',
+        qrLink: '💾 Open Souvenir Telegram PNG',
+        lockBtn: '🔒 Kiosk Lock',
+        unlockBtn: '🔐 Staff Unlock',
+        errEmpty: 'Please enter a message or tap a suggestion first',
+        sending: 'Sending message to Telegraph display...',
+        sentOk: 'Sent! Now tap the red telegraph key to transmit',
+        connErr: 'Cannot connect to board. Please check Wi-Fi',
+        newOk: 'Cleared and ready for a new telegram',
+        replayOk: 'Replaying Morse code audio...',
+        qrOk: 'QR Code displayed on screen',
+        actErr: 'Command failed',
+        suggest: ['JUSTICE', 'URGENT', 'HELLO SIAM', 'SOS', 'THANK YOU', 'GOOD LUCK']
+      }
+    };
+
+    let curLang = localStorage.getItem('oag_lang') === 'en' ? 'en' : 'th';
+    let kioskLocked = localStorage.getItem('oag_kiosk_lock') === '1';
+    let pinEntry = '';
+
     const elSender = document.getElementById('sender');
     const elReceiver = document.getElementById('receiver');
     const elMsg = document.getElementById('message');
     const elChips = document.getElementById('chips');
     const elStatus = document.getElementById('statusBox');
     const elQrLink = document.getElementById('qrLink');
+    const btnKioskLock = document.getElementById('btnKioskLock');
+    const pinModal = document.getElementById('pinModal');
+    const pinDots = document.getElementById('pinDots');
+    const pinErr = document.getElementById('pinErr');
+
+    function t(key) { return I18N[curLang][key]; }
+
+    function applyKioskState() {
+      document.body.classList.toggle('kiosk-locked', kioskLocked);
+      btnKioskLock.textContent = kioskLocked ? t('unlockBtn') : t('lockBtn');
+      try { localStorage.setItem('oag_kiosk_lock', kioskLocked ? '1' : '0'); } catch (_) {}
+    }
+
+    function openPinModal() {
+      pinEntry = '';
+      pinDots.textContent = '';
+      pinErr.textContent = '';
+      pinModal.classList.add('open');
+    }
+    function closePinModal() { pinModal.classList.remove('open'); }
+    function pinBack() {
+      pinEntry = pinEntry.slice(0, -1);
+      pinDots.textContent = '•'.repeat(pinEntry.length);
+      pinErr.textContent = '';
+    }
+    function pinPress(d) {
+      if (pinEntry.length >= 4) return;
+      pinEntry += d;
+      pinDots.textContent = '•'.repeat(pinEntry.length);
+      if (pinEntry.length === 4) {
+        if (pinEntry === STAFF_PIN) {
+          kioskLocked = false;
+          applyKioskState();
+          closePinModal();
+        } else {
+          pinErr.textContent = 'รหัส PIN ไม่ถูกต้อง';
+          setTimeout(() => { pinEntry = ''; pinDots.textContent = ''; }, 350);
+        }
+      }
+    }
+
+    btnKioskLock.onclick = () => {
+      if (!kioskLocked) {
+        kioskLocked = true;
+        applyKioskState();
+      } else {
+        openPinModal();
+      }
+    };
+
+    function applyLangUI() {
+      document.getElementById('hdrTitle').textContent = t('title');
+      document.getElementById('hdrSub').textContent = t('sub');
+      document.getElementById('btnLang').textContent = t('langBtn');
+      document.getElementById('lblSender').textContent = t('senderLbl');
+      elSender.placeholder = t('senderPh');
+      document.getElementById('lblReceiver').textContent = t('receiverLbl');
+      elReceiver.placeholder = t('receiverPh');
+      document.getElementById('lblMessage').textContent = t('msgLbl');
+      elMsg.placeholder = t('msgPh');
+      document.getElementById('btnSend').textContent = t('sendBtn');
+      document.getElementById('btnReplay').textContent = t('replayBtn');
+      document.getElementById('btnQr').textContent = t('qrBtn');
+      document.getElementById('btnNew').textContent = t('newBtn');
+      elQrLink.textContent = t('qrLink');
+      btnSound.textContent = remoteSoundOn ? t('soundOn') : t('soundOff');
+      const isFs = !!(document.fullscreenElement || document.webkitFullscreenElement);
+      btnFull.textContent = isFs ? t('exitFull') : t('full');
+      btnKioskLock.textContent = kioskLocked ? t('unlockBtn') : t('lockBtn');
+      renderChips();
+    }
+
+    document.getElementById('btnLang').onclick = () => {
+      curLang = (curLang === 'th') ? 'en' : 'th';
+      try { localStorage.setItem('oag_lang', curLang); } catch (_) {}
+      applyLangUI();
+      setStatus(t('ready'));
+      syncDraftToBoard();
+    };
 
     let draftTimer = null;
     function syncDraftToBoard() {
@@ -254,7 +456,8 @@
           const body = new URLSearchParams({
             sender: elSender.value.trim(),
             receiver: elReceiver.value.trim(),
-            message: elMsg.value.trim()
+            message: elMsg.value.trim(),
+            lang: curLang
           });
           await fetch('/api/draft', { method:'POST', body });
         } catch (_) {}
@@ -263,7 +466,7 @@
 
     function renderChips() {
       elChips.innerHTML = '';
-      SUGGEST.forEach(txt => {
+      t('suggest').forEach(txt => {
         const b = document.createElement('button');
         b.type = 'button';
         b.className = 'chip' + (elMsg.value.trim() === txt ? ' active' : '');
@@ -275,7 +478,6 @@
     elSender.oninput = syncDraftToBoard;
     elReceiver.oninput = syncDraftToBoard;
     elMsg.oninput = () => { renderChips(); syncDraftToBoard(); };
-    renderChips();
 
     function setStatus(msg, cls = '') {
       elStatus.className = 'status ' + cls;
@@ -285,20 +487,21 @@
     document.getElementById('btnSend').onclick = async () => {
       unlockAudio();
       const m = elMsg.value.trim();
-      if (!m) { setStatus('กรุณาพิมพ์ข้อความ หรือเลือกคำแนะนำก่อนครับ', 'err'); elMsg.focus(); return; }
-      setStatus('กำลังส่งข้อความไปยังหน้าจอ ESP32...');
+      if (!m) { setStatus(t('errEmpty'), 'err'); elMsg.focus(); return; }
+      setStatus(t('sending'));
       try {
         const body = new URLSearchParams({
           sender: elSender.value.trim(),
           receiver: elReceiver.value.trim(),
-          message: m
+          message: m,
+          lang: curLang
         });
         const r = await fetch('/api/send', { method:'POST', body });
         const d = await r.json();
-        if (d.ok) setStatus('ส่งขึ้นจอเรียบร้อย! กดเคาะปุ่มหัวเห็ด EB2F-11M ได้เลย', 'ok');
-        else setStatus(d.error || 'ส่งไม่สำเร็จ', 'err');
+        if (d.ok) setStatus(t('sentOk'), 'ok');
+        else setStatus(d.error || t('actErr'), 'err');
       } catch (e) {
-        setStatus('เชื่อมต่อบอร์ดไม่ได้ กรุณาเช็ก Wi-Fi', 'err');
+        setStatus(t('connErr'), 'err');
       }
     };
 
@@ -311,15 +514,15 @@
           elSender.value = ''; elReceiver.value = ''; elMsg.value = '';
           renderChips();
           elQrLink.style.display = 'none';
-          setStatus('ล้างข้อมูลพร้อมสำหรับฉบับใหม่แล้ว', 'ok');
+          setStatus(t('newOk'), 'ok');
         } else if (cmd === 'replay') {
-          setStatus('กำลังทวนเสียงรหัสมอร์ส...', 'ok');
+          setStatus(t('replayOk'), 'ok');
           pollStatus();
         } else if (cmd === 'qr') {
-          setStatus('เปิดหน้า QR Code บนจอ ESP32 แล้ว', 'ok');
+          setStatus(t('qrOk'), 'ok');
         }
       } catch (e) {
-        setStatus('ส่งคำสั่งไม่สำเร็จ', 'err');
+        setStatus(t('actErr'), 'err');
       }
     }
 
@@ -341,7 +544,7 @@
     btnSound.onclick = () => {
       remoteSoundOn = !remoteSoundOn;
       btnSound.className = 'tool-btn ' + (remoteSoundOn ? 'on' : 'off');
-      btnSound.textContent = remoteSoundOn ? '🔊 เสียงมือถือ: เปิด' : '🔇 เสียงมือถือ: ปิด';
+      btnSound.textContent = remoteSoundOn ? t('soundOn') : t('soundOff');
       if (remoteSoundOn) unlockAudio();
       else { replayToken++; stopTone(); }
     };
@@ -362,8 +565,11 @@
 
     document.addEventListener('fullscreenchange', () => {
       const isFs = !!(document.fullscreenElement || document.webkitFullscreenElement);
-      btnFull.textContent = isFs ? '✕ ออกเต็มจอ' : '⛶ ขยายเต็มจอ';
+      btnFull.textContent = isFs ? t('exitFull') : t('full');
     });
+
+    applyLangUI();
+    applyKioskState();
 
     // ควบคุมระดับเสียงลำโพงบอร์ด ESP32 (0-100%, บันทึกถาวรใน NVS)
     const volSlider = document.getElementById('volSlider');

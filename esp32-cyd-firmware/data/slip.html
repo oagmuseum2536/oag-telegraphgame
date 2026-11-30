@@ -107,8 +107,9 @@
         ctx.fillText(txt, rx - ctx.measureText(txt).width, y);
       };
 
+      const isEn = (data.lang === 'en');
       ctx.fillStyle = '#231a10'; ctx.font = `bold 34px ${FONT}`; ctx.textAlign = 'left';
-      ctx.fillText('พิพิธภัณฑ์อัยการไทย • กรมอัยการ', 52, 80);
+      ctx.fillText(isEn ? 'THAI PROSECUTION MUSEUM • OAG' : 'พิพิธภัณฑ์อัยการไทย • กรมอัยการ', 52, 80);
       ctx.font = `bold 26px ${FONT}`; ctx.fillStyle = '#2e2214';
       fillRight(data.serial, 908, 80);
 
@@ -116,13 +117,13 @@
       ctx.beginPath(); ctx.moveTo(50, 98); ctx.lineTo(910, 98); ctx.stroke();
 
       ctx.textAlign = 'left'; ctx.font = `bold 21px ${FONT}`; ctx.fillStyle = '#332515';
-      ctx.fillText(`${data.dateStr}  |  เวลา ${data.fullTime}`, 52, 134);
+      ctx.fillText(isEn ? `${data.dateStr}  |  ${data.fullTime}` : `${data.dateStr}  |  เวลา ${data.fullTime}`, 52, 134);
 
       ctx.fillStyle = 'rgba(43,33,20,0.08)'; ctx.fillRect(50, 152, 860, 48);
       ctx.strokeStyle = 'rgba(43,33,20,0.35)'; ctx.lineWidth = 1.2; ctx.strokeRect(50, 152, 860, 48);
       ctx.fillStyle = '#231a10'; ctx.font = `bold 24px ${FONT}`;
-      ctx.fillText(`ผู้ส่ง: ${data.sender}`, 68, 185);
-      ctx.fillText(`ผู้รับ: ${data.receiver}`, 492, 185);
+      ctx.fillText((isEn ? 'FROM: ' : 'ผู้ส่ง: ') + data.sender, 68, 185);
+      ctx.fillText((isEn ? 'TO: ' : 'ผู้รับ: ') + data.receiver, 492, 185);
 
       ctx.strokeStyle = 'rgba(59,44,25,0.22)'; ctx.lineWidth = 1;
       for (const ry of [265, 345, 425]) { ctx.beginPath(); ctx.moveTo(56, ry); ctx.lineTo(904, ry); ctx.stroke(); }
@@ -134,7 +135,7 @@
       fillCentered(data.morse.slice(0, 48), 480, 424, 830);
 
       ctx.textAlign = 'left'; ctx.font = `bold 22px ${FONT}`; ctx.fillStyle = '#332515';
-      ctx.fillText('ใบโทรเลขที่ระลึก • พิพิธภัณฑ์อัยการไทย', 52, 526);
+      ctx.fillText(isEn ? 'Souvenir Telegram • Thai Prosecution Museum' : 'ใบโทรเลขที่ระลึก • พิพิธภัณฑ์อัยการไทย', 52, 526);
 
       // ลายเซ็นหมึกดำ SOV_300 เวียน/ล็อกชื่อเจ้าหน้าที่ (74px)
       const signX = 615;
@@ -148,7 +149,7 @@
       ctx.beginPath(); ctx.moveTo(signX - 122, 506); ctx.lineTo(signX + 122, 506); ctx.stroke();
       ctx.restore();
       ctx.fillStyle = '#231a10'; ctx.font = `bold 21px ${FONT}`;
-      fillCentered('เจ้าหน้าที่รับส่งโทรเลข', signX, 532);
+      fillCentered(isEn ? 'Telegraph Officer' : 'เจ้าหน้าที่รับส่งโทรเลข', signX, 532);
 
       // ตราประทับวงกลมสีแดง
       ctx.save(); ctx.translate(838, 474); ctx.rotate(-0.18);
@@ -159,9 +160,9 @@
       ctx.beginPath(); ctx.moveTo(-57, -15); ctx.lineTo(57, -15); ctx.stroke();
       ctx.beginPath(); ctx.moveTo(-57, 17); ctx.lineTo(57, 17); ctx.stroke();
       ctx.fillStyle = 'rgba(143,29,29,0.9)';
-      ctx.font = `bold 15px ${FONT}`; fillCentered('พิพิธภัณฑ์อัยการไทย', 0, -28, 114);
+      ctx.font = `bold 15px ${FONT}`; fillCentered(isEn ? 'OAG MUSEUM' : 'พิพิธภัณฑ์อัยการไทย', 0, -28, 114);
       ctx.font = `bold 22px ${FONT}`; fillCentered(data.rsText, 0, 8, 114);
-      ctx.font = `bold 20px ${FONT}`; fillCentered('ส่งแล้ว', 0, 41, 100);
+      ctx.font = `bold 20px ${FONT}`; fillCentered(isEn ? 'SENT' : 'ส่งแล้ว', 0, 41, 100);
       ctx.restore();
 
       return c;
@@ -169,27 +170,38 @@
 
     (async () => {
       const p = new URLSearchParams(window.location.search);
+      const lang = (p.get('lang') === 'en') ? 'en' : 'th';
       const ts = parseInt(p.get('ts') || '0', 10);
-      const era = getThaiEra(ts > 0 ? new Date(ts * 1000) : new Date());
+      const dt = ts > 0 ? new Date(ts * 1000) : new Date();
+      const era = getThaiEra(dt);
       const msg = p.get('m') || p.get('msg') || '';
       const seq = parseInt(p.get('n') || '1', 10);
-      const serial = p.get('no') || `เลขที่ ${toThaiNum(String(seq).padStart(4,'0'))}/${toThaiNum(String(era.rsYear).padStart(4,'0'))}`;
+      const enMonths = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+      const enDate = `${dt.getDate()} ${enMonths[dt.getMonth()]} R.S. ${era.rsYear}`;
+      const enTime = `${String(dt.getHours()).padStart(2,'0')}:${String(dt.getMinutes()).padStart(2,'0')} hrs`;
+      const serial = p.get('no') || (lang === 'en'
+        ? `NO. ${String(seq).padStart(4,'0')}/${String(era.rsYear).padStart(4,'0')}`
+        : `เลขที่ ${toThaiNum(String(seq).padStart(4,'0'))}/${toThaiNum(String(era.rsYear).padStart(4,'0'))}`);
       const morse = p.get('morse') || Array.from(msg.trim()).map(ch => MORSE_MAP[ch.toUpperCase()]).filter(Boolean).map(c => c.replace(/\./g,'•').replace(/-/g,'—')).join(' ');
       const OFFICERS = ['ดอม', 'นิช', 'ป่าน', 'ติ๊ก'];
       const offIdx = p.has('off') ? parseInt(p.get('off') || '0', 10) : (Math.max(1, seq) - 1) % 4;
       const sigOverride = (p.get('sig') || '').trim();
       const officerName = sigOverride || OFFICERS[((offIdx % 4) + 4) % 4];
       const data = {
+        lang,
         serial,
-        sender: p.get('f') || p.get('from') || 'ไม่ระบุ',
-        receiver: p.get('t') || p.get('to') || 'ไม่ระบุ',
+        sender: p.get('f') || p.get('from') || (lang === 'en' ? 'Anonymous' : 'ไม่ระบุ'),
+        receiver: p.get('t') || p.get('to') || (lang === 'en' ? 'Anonymous' : 'ไม่ระบุ'),
         message: msg,
         morse,
-        dateStr: p.get('date') || era.dateStr,
-        fullTime: p.get('time') || era.fullTime,
-        rsText: p.get('rs') || era.rsText,
+        dateStr: p.get('date') || (lang === 'en' ? enDate : era.dateStr),
+        fullTime: p.get('time') || (lang === 'en' ? enTime : era.fullTime),
+        rsText: p.get('rs') || (lang === 'en' ? `R.S. ${era.rsYear}` : era.rsText),
         officerName
       };
+      if (lang === 'en') {
+        document.getElementById('btnDl').textContent = '💾 Save Souvenir Telegram (PNG)';
+      }
       if (document.fonts) {
         try {
           await Promise.all([

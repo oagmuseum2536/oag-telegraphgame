@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Live Telegraph Wall • พิพิธภัณฑ์อัยการไทย</title>
+  <style>
+    @font-face { font-family: 'OAGType'; src: url('/pspimpdeedIISM.ttf') format('truetype'); font-display: swap; }
+    @font-face { font-family: 'OAGSign'; src: url('/SOV_300.ttf') format('truetype'); font-display: swap; }
+    :root { --bg:#090b10; --panel:#131722; --gold:#d4af37; --paper:#dec69d; --paper2:#cbb082; --ink:#1f160f; --stamp:#991b1b; }
+    * { box-sizing:border-box; }
+    html, body { height:100%; margin:0; overflow:hidden; background:radial-gradient(circle at top, #171d2c, var(--bg) 70%); color:#f3f4f6; font-family:system-ui, -apple-system, "Segoe UI", Tahoma, sans-serif; }
+    body { display:flex; flex-direction:column; padding:clamp(12px, 2vw, 26px); gap:clamp(10px, 1.5vh, 18px); }
+    .topbar { display:flex; align-items:center; justify-content:space-between; gap:14px; flex-wrap:wrap; }
+    .brand { display:flex; align-items:center; gap:12px; }
+    .dot-live { width:14px; height:14px; border-radius:50%; background:#22c55e; box-shadow:0 0 12px #22c55e; animation:pulse 1.6s infinite; }
+    @keyframes pulse { 0%,100%{opacity:1;transform:scale(1)} 50%{opacity:.45;transform:scale(.85)} }
+    .brand h1 { margin:0; font-size:clamp(18px, 2.2vw, 30px); color:var(--gold); letter-spacing:.5px; }
+    .brand small { display:block; font-size:clamp(12px, 1.1vw, 16px); color:#9ca3af; }
+    .controls { display:flex; gap:10px; align-items:center; }
+    .btn {
+      padding:10px 18px; border-radius:10px; border:1px solid rgba(212,175,55,.55);
+      background:#1a2133; color:var(--gold); font-size:clamp(13px, 1.2vw, 17px); font-weight:800; cursor:pointer;
+    }
+    .btn.primary { background:linear-gradient(135deg, #ecc962, #b88b1e); color:#111; border:none; }
+    .stage { flex:1; min-height:0; display:flex; align-items:center; justify-content:center; }
+    .slip {
+      width:min(94vw, 1180px); height:min(68vh, 660px);
+      background:linear-gradient(160deg, #e7d3ad, var(--paper) 55%, var(--paper2));
+      color:var(--ink); border-radius:14px; padding:clamp(18px, 2.6vw, 38px);
+      box-shadow:0 24px 70px rgba(0,0,0,.65), inset 0 0 0 3px #7a6345, inset 0 0 0 9px transparent, inset 0 0 0 11px rgba(122,99,69,.5);
+      display:flex; flex-direction:column; justify-content:space-between; position:relative;
+      font-family:'OAGType', Georgia, serif;
+      transition:transform .35s ease, opacity .35s ease;
+    }
+    .slip.flash { animation:slipIn .55s ease; }
+    @keyframes slipIn { 0%{transform:scale(.96);opacity:.4} 100%{transform:scale(1);opacity:1} }
+    .slip-hdr { display:flex; justify-content:space-between; align-items:baseline; border-bottom:3px solid var(--ink); padding-bottom:10px; gap:12px; }
+    .slip-hdr .org { font-size:clamp(22px, 2.8vw, 40px); font-weight:700; }
+    .slip-hdr .serial { font-size:clamp(18px, 2vw, 30px); font-weight:700; }
+    .slip-time { font-size:clamp(16px, 1.6vw, 24px); color:#3e2f20; margin-top:6px; }
+    .slip-meta {
+      display:grid; grid-template-columns:1fr 1fr; gap:16px;
+      border:1.5px solid #7a6345; padding:10px 16px; margin-top:8px;
+      font-size:clamp(18px, 2vw, 28px); font-weight:700; background:rgba(255,255,255,.16);
+    }
+    .slip-body { flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; gap:14px; padding:8px 0; }
+    .slip-msg {
+      font-size:clamp(34px, 5.2vw, 76px); font-weight:700; line-height:1.15;
+      color:#16100a; word-break:break-word;
+    }
+    .morse-row {
+      display:flex; flex-wrap:wrap; justify-content:center; align-items:center; gap:6px;
+      min-height:30px; padding:6px 14px; border-radius:999px; background:rgba(31,22,15,.08);
+    }
+    .m-dot { width:10px; height:10px; border-radius:50%; background:#5a4630; transition:all .08s; }
+    .m-dash { width:26px; height:10px; border-radius:5px; background:#5a4630; transition:all .08s; }
+    .m-gap { width:12px; }
+    .m-dot.on, .m-dash.on { background:#dc2626; box-shadow:0 0 12px #ef4444; transform:scale(1.18); }
+    .m-dot.done, .m-dash.done { background:#1f160f; }
+    .slip-foot { display:flex; justify-content:space-between; align-items:flex-end; gap:16px; }
+    .foot-note { font-size:clamp(14px, 1.4vw, 22px); color:#3d2f22; }
+    .sig-wrap { text-align:center; min-width:220px; }
+    .sig-name { font-family:'OAGSign', cursive; font-size:clamp(34px, 4vw, 58px); line-height:1; color:#111; }
+    .sig-line { border-top:1.5px dashed #5c4935; margin-top:4px; padding-top:4px; font-size:clamp(14px, 1.3vw, 20px); }
+    .stamp {
+      width:clamp(86px, 9.5vw, 132px); height:clamp(86px, 9.5vw, 132px);
+      border:4px solid var(--stamp); border-radius:50%;
+      box-shadow:inset 0 0 0 4px transparent, inset 0 0 0 6px var(--stamp);
+      color:var(--stamp); display:flex; flex-direction:column; align-items:center; justify-content:center;
+      transform:rotate(-12deg); font-weight:700; text-align:center; line-height:1.18;
+      font-size:clamp(12px, 1.2vw, 17px); flex-shrink:0;
+    }
+    .ticker {
+      background:rgba(19,23,34,.92); border:1px solid rgba(212,175,55,.35); border-radius:12px;
+      padding:10px 16px; display:flex; align-items:center; gap:14px; overflow:hidden;
+    }
+    .ticker-lbl {
+      background:var(--gold); color:#111; font-weight:800; font-size:clamp(12px, 1.1vw, 15px);
+      padding:5px 12px; border-radius:999px; white-space:nowrap;
+    }
+    .ticker-items { display:flex; gap:24px; overflow-x:auto; scrollbar-width:none; white-space:nowrap; font-size:clamp(14px, 1.25vw, 18px); color:#e5e7eb; }
+    .ticker-items::-webkit-scrollbar { display:none; }
+    .t-chip { color:#cbd5e1; }
+    .t-chip b { color:var(--gold); }
+  </style>
+</head>
+<body>
+  <div class="topbar">
+    <div class="brand">
+      <div class="dot-live"></div>
+      <div>
+        <h1>สถานีโทรเลขสด • พิพิธภัณฑ์อัยการไทย</h1>
+        <small>LIVE TELEGRAPH WALL — THAI PROSECUTION MUSEUM</small>
+      </div>
+    </div>
+    <div class="controls">
+      <button id="btnStartWall" class="btn primary" type="button">🔊 เปิดเสียง + เต็มจอ</button>
+      <button id="btnMute" class="btn" type="button" style="display:none">🔊 เสียง: เปิด</button>
+    </div>
+  </div>
+
+  <div class="stage">
+    <div id="slipCard" class="slip">
+      <div>
+        <div class="slip-hdr">
+          <div id="wOrg" class="org">พิพิธภัณฑ์อัยการไทย • กรมอัยการ</div>
+          <div id="wSerial" class="serial">เลขที่ ๐๐๐๐/๒๔๕</div>
+        </div>
+        <div id="wTime" class="slip-time">รอรับสัญญาณโทรเลขฉบับถัดไปจากผู้เข้าชม...</div>
+        <div class="slip-meta">
+          <div id="wSender">ผู้ส่ง: -</div>
+          <div id="wReceiver">ผู้รับ: -</div>
+        </div>
+      </div>
+
+      <div class="slip-body">
+        <div id="wMsg" class="slip-msg">พร้อมรับสัญญาณโทรเลข</div>
+        <div id="wMorse" class="morse-row"></div>
+      </div>
+
+      <div class="slip-foot">
+        <div id="wFoot" class="foot-note">ใบโทรเลขที่ระลึก • พิพิธภัณฑ์อัยการไทย</div>
+        <div style="display:flex;align-items:flex-end;gap:18px;">
+          <div class="sig-wrap">
+            <div id="wSig" class="sig-name">ดอม</div>
+            <div id="wSigLbl" class="sig-line">เจ้าหน้าที่รับส่งโทรเลข</div>
+          </div>
+          <div class="stamp">
+            <span id="wSt1">พิพิธภัณฑ์อัยการไทย</span>
+            <span id="wSt2">ร.ศ. ๒๔๕</span>
+            <span id="wSt3">ส่งแล้ว</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="ticker">
+    <div class="ticker-lbl">โทรเลขล่าสุด</div>
+    <div id="tickerItems" class="ticker-items">กำลังโหลดประวัติโทรเลข...</div>
+  </div>
+
+  <script>
+    const btnStartWall = document.getElementById('btnStartWall');
+    const btnMute = document.getElementById('btnMute');
+    const slipCard = document.getElementById('slipCard');
+    const wMorse = document.getElementById('wMorse');
+
+    let soundEnabled = false;
+    let audioCtx = null, osc = null, gain = null;
+    let playToken = 0;
+    let lastShownKey = '';
+    let lastReplaySeen = -1;
+
+    function unlockAudio() {
+      try {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+      } catch (_) {}
+    }
+
+    function startTone() {
+      if (!soundEnabled) return;
+      try {
+        unlockAudio();
+        if (osc) return;
+        const now = audioCtx.currentTime;
+        osc = audioCtx.createOscillator();
+        gain = audioCtx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(700, now);
+        gain.gain.setValueAtTime(0.0001, now);
+        gain.gain.linearRampToValueAtTime(0.45, now + 0.005);
+        osc.connect(gain); gain.connect(audioCtx.destination);
+        osc.start(now);
+      } catch (_) {}
+    }
+
+    function stopTone() {
+      try {
+        if (osc && gain && audioCtx) {
+          const o = osc, g = gain; osc = null; gain = null;
+          const now = audioCtx.currentTime;
+          g.gain.cancelScheduledValues(now);
+          g.gain.setValueAtTime(g.gain.value, now);
+          g.gain.linearRampToValueAtTime(0.0001, now + 0.006);
+          o.stop(now + 0.008);
+          setTimeout(() => { try { o.disconnect(); g.disconnect(); } catch (_) {} }, 30);
+        }
+      } catch (_) {}
+    }
+
+    btnStartWall.onclick = async () => {
+      soundEnabled = true;
+      unlockAudio();
+      btnStartWall.style.display = 'none';
+      btnMute.style.display = 'inline-block';
+      btnMute.textContent = '🔊 เสียง: เปิด';
+      try {
+        const el = document.documentElement;
+        if (el.requestFullscreen) await el.requestFullscreen();
+        else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen();
+      } catch (_) {}
+    };
+
+    btnMute.onclick = () => {
+      soundEnabled = !soundEnabled;
+      btnMute.textContent = soundEnabled ? '🔊 เสียง: เปิด' : '🔇 เสียง: ปิด';
+      if (!soundEnabled) { playToken++; stopTone(); }
+      else unlockAudio();
+    };
+
+    function renderSlip(d, animateMorse) {
+      const isEn = (d.slipLang === 'en');
+      document.getElementById('wOrg').textContent = isEn ? 'THAI PROSECUTION MUSEUM • OAG' : 'พิพิธภัณฑ์อัยการไทย • กรมอัยการ';
+      document.getElementById('wSerial').textContent = d.slipSerial || (isEn ? 'NO. 0000/245' : 'เลขที่ ๐๐๐๐/๒๔๕');
+      document.getElementById('wTime').textContent = (d.slipDate || '') + (d.slipTime ? '  •  ' + d.slipTime : '');
+      document.getElementById('wSender').textContent = (isEn ? 'FROM: ' : 'ผู้ส่ง: ') + (d.slipSender || '-');
+      document.getElementById('wReceiver').textContent = (isEn ? 'TO: ' : 'ผู้รับ: ') + (d.slipReceiver || '-');
+      document.getElementById('wMsg').textContent = d.slipMessage || (isEn ? 'Waiting for Telegram...' : 'พร้อมรับสัญญาณโทรเลข');
+      document.getElementById('wSig').textContent = d.slipOfficer || 'ดอม';
+      document.getElementById('wSigLbl').textContent = isEn ? 'Telegraph Officer' : 'เจ้าหน้าที่รับส่งโทรเลข';
+      document.getElementById('wFoot').textContent = isEn ? 'Souvenir Telegram • Thai Prosecution Museum' : 'ใบโทรเลขที่ระลึก • พิพิธภัณฑ์อัยการไทย';
+      document.getElementById('wSt1').textContent = isEn ? 'OAG MUSEUM' : 'พิพิธภัณฑ์อัยการไทย';
+      document.getElementById('wSt2').textContent = isEn ? 'R.S. 245' : 'ร.ศ. ๒๔๕';
+      document.getElementById('wSt3').textContent = isEn ? 'SENT' : 'ส่งแล้ว';
+
+      slipCard.classList.remove('flash');
+      void slipCard.offsetWidth;
+      slipCard.classList.add('flash');
+
+      if (animateMorse && d.morse) {
+        playMorseVisual(d.morse);
+      }
+    }
+
+    async function playMorseVisual(morseStr) {
+      const myTok = ++playToken;
+      stopTone();
+      wMorse.innerHTML = '';
+      const els = [];
+      for (const ch of morseStr.trim()) {
+        const span = document.createElement('span');
+        if (ch === '.') { span.className = 'm-dot'; els.push({ el: span, ch }); }
+        else if (ch === '-') { span.className = 'm-dash'; els.push({ el: span, ch }); }
+        else { span.className = 'm-gap'; els.push({ el: span, ch: ' ' }); }
+        wMorse.appendChild(span);
+      }
+      const sleep = ms => new Promise(r => setTimeout(r, ms));
+      const UNIT = 80;
+      for (const item of els) {
+        if (myTok !== playToken) { stopTone(); return; }
+        if (item.ch === ' ') { await sleep(UNIT * 2); continue; }
+        item.el.classList.add('on');
+        startTone();
+        await sleep(item.ch === '.' ? UNIT : UNIT * 3);
+        stopTone();
+        item.el.classList.remove('on');
+        item.el.classList.add('done');
+        await sleep(UNIT);
+      }
+    }
+
+    function parseCsvLine(line) {
+      const out = []; let cur = '', inQ = false;
+      for (let i = 0; i < line.length; i++) {
+        const c = line[i];
+        if (inQ) {
+          if (c === '"' && line[i + 1] === '"') { cur += '"'; i++; }
+          else if (c === '"') inQ = false;
+          else cur += c;
+        } else {
+          if (c === '"') inQ = true;
+          else if (c === ',') { out.push(cur); cur = ''; }
+          else cur += c;
+        }
+      }
+      out.push(cur);
+      return out;
+    }
+
+    async function refreshTicker() {
+      try {
+        const r = await fetch('/api/logs', { cache: 'no-store' });
+        const txt = await r.text();
+        const lines = txt.trim().split(/\r?\n/).slice(1).filter(Boolean);
+        const box = document.getElementById('tickerItems');
+        if (!lines.length) {
+          box.textContent = 'ยังไม่มีประวัติโทรเลข — ลองส่งฉบับแรกได้เลย!';
+          return;
+        }
+        const recent = lines.slice(-6).reverse().map(parseCsvLine);
+        box.innerHTML = recent.map(c =>
+          `<span class="t-chip"><b>${c[1] || ''}</b> ${c[4] || '-'} → ${c[5] || '-'}: "${c[6] || ''}"</span>`
+        ).join(' • ');
+
+        // หากยังไม่มีใบล่าสุดในหน่วยความจำบอร์ด ให้แสดงใบล่าสุดจากประวัติ CSV ทันที
+        if (!lastShownKey && recent.length) {
+          const top = recent[0];
+          renderSlip({
+            slipSerial: top[1], slipDate: top[2], slipTime: top[3],
+            slipSender: top[4], slipReceiver: top[5], slipMessage: top[6],
+            slipOfficer: top[7], slipLang: 'th'
+          }, false);
+        }
+      } catch (_) {}
+    }
+
+    async function pollWall() {
+      try {
+        const r = await fetch('/api/status', { cache: 'no-store' });
+        const d = await r.json();
+        if (d.slipSeq > 0 && d.slipMessage) {
+          const key = d.slipSeq + '|' + d.slipEpoch + '|' + d.slipMessage;
+          const isNewSlip = (key !== lastShownKey);
+          const isReplay = (lastReplaySeen !== -1 && d.replayId > lastReplaySeen);
+          lastReplaySeen = d.replayId;
+          if (isNewSlip || isReplay) {
+            lastShownKey = key;
+            renderSlip(d, true);
+            if (isNewSlip) refreshTicker();
+          }
+        }
+      } catch (_) {}
+    }
+
+    refreshTicker();
+    pollWall();
+    setInterval(pollWall, 1500);
+  </script>
+</body>
+</html>

@@ -1142,11 +1142,13 @@
         ctx.fillText(txt, rx - w, y);
       };
 
+      const isEn = (data.lang === 'en');
+
       // Header: พิพิธภัณฑ์อัยการไทย • กรมอัยการ  |  เลขที่ xxxx/xxxx
       ctx.fillStyle = '#231a10';
       ctx.font = `bold 34px ${FONT}`;
       ctx.textAlign = 'left';
-      ctx.fillText('พิพิธภัณฑ์อัยการไทย • กรมอัยการ', 52, 80);
+      ctx.fillText(isEn ? 'THAI PROSECUTION MUSEUM • OAG' : 'พิพิธภัณฑ์อัยการไทย • กรมอัยการ', 52, 80);
 
       ctx.font = `bold 26px ${FONT}`;
       ctx.fillStyle = '#2e2214';
@@ -1163,7 +1165,7 @@
       ctx.textAlign = 'left';
       ctx.font = `24px ${FONT}`;
       ctx.fillStyle = '#362918';
-      ctx.fillText(`${data.dateStr}   •   เวลา ${data.fullTime}`, 52, 136);
+      ctx.fillText(isEn ? `${data.dateStr}   •   ${data.fullTime}` : `${data.dateStr}   •   เวลา ${data.fullTime}`, 52, 136);
 
       // Sender & Receiver ruled box (style ท. 102)
       ctx.fillStyle = 'rgba(43, 33, 20, 0.06)';
@@ -1174,8 +1176,8 @@
 
       ctx.fillStyle = '#231a10';
       ctx.font = `bold 27px ${FONT}`;
-      ctx.fillText(`ผู้ส่ง: ${data.sender}`, 68, 185);
-      ctx.fillText(`ผู้รับ: ${data.receiver}`, c.width / 2 + 12, 185);
+      ctx.fillText((isEn ? 'FROM: ' : 'ผู้ส่ง: ') + data.sender, 68, 185);
+      ctx.fillText((isEn ? 'TO: ' : 'ผู้รับ: ') + data.receiver, c.width / 2 + 12, 185);
 
       // Classic horizontal telegraph ruled lines in message area
       ctx.strokeStyle = 'rgba(43, 33, 20, 0.25)';
@@ -1201,7 +1203,7 @@
       ctx.textAlign = 'left';
       ctx.font = `bold 22px ${FONT}`;
       ctx.fillStyle = '#332515';
-      ctx.fillText('ใบโทรเลขที่ระลึก • พิพิธภัณฑ์อัยการไทย', 52, 526);
+      ctx.fillText(isEn ? 'Souvenir Telegram • Thai Prosecution Museum' : 'ใบโทรเลขที่ระลึก • พิพิธภัณฑ์อัยการไทย', 52, 526);
 
       // OFFICER SIGNATURE (LEFT OF STAMP) — SOV_300 BLACK INK (เวียน/ล็อกชื่อเจ้าหน้าที่)
       const OFFICERS = ['ดอม', 'นิช', 'ป่าน', 'ติ๊ก'];
@@ -1229,7 +1231,7 @@
 
       ctx.fillStyle = '#231a10';
       ctx.font = `bold 21px ${FONT}`;
-      fillCentered('เจ้าหน้าที่รับส่งโทรเลข', signCenterX, c.height - 48);
+      fillCentered(isEn ? 'Telegraph Officer' : 'เจ้าหน้าที่รับส่งโทรเลข', signCenterX, c.height - 48);
 
       // OFFICIAL CIRCULAR POSTMARK STAMP (BOTTOM-RIGHT CORNER)
       ctx.save();
@@ -1248,13 +1250,13 @@
 
       ctx.fillStyle = 'rgba(143, 29, 29, 0.9)';
       ctx.font = `bold 15px ${FONT}`;
-      fillCentered('พิพิธภัณฑ์อัยการไทย', 0, -26, 114);
+      fillCentered(isEn ? 'OAG MUSEUM' : 'พิพิธภัณฑ์อัยการไทย', 0, -26, 114);
 
       ctx.font = `bold 24px ${FONT}`;
       fillCentered(data.rsText, 0, 8, 114);
 
       ctx.font = `bold 20px ${FONT}`;
-      fillCentered('ส่งแล้ว', 0, 41, 100);
+      fillCentered(isEn ? 'SENT' : 'ส่งแล้ว', 0, 41, 100);
       ctx.restore();
 
       return c;
@@ -1267,13 +1269,20 @@
     const params = new URLSearchParams(window.location.search);
     if (params.get('slip') === '1') {
       document.body.classList.add('qr-viewer-mode');
+      const lang = (params.get('lang') === 'en') ? 'en' : 'th';
       const tsParam = parseInt(params.get('ts') || '0', 10);
-      const era = getThaiEraAndTime('live', tsParam > 0 ? new Date(tsParam * 1000) : null);
+      const dtObj = tsParam > 0 ? new Date(tsParam * 1000) : new Date();
+      const era = getThaiEraAndTime('live', tsParam > 0 ? dtObj : null);
       const msgVal = params.get('msg') || params.get('m') || '';
       const seqNum = parseInt(params.get('n') || '0', 10);
-      const computedSerial = seqNum > 0
-        ? `เลขที่ ${toThaiNum(String(seqNum).padStart(4, '0'))}/${toThaiNum(String(era.rsYear).padStart(4, '0'))}`
-        : `เลขที่ ๐๐๐๑/${toThaiNum(String(era.rsYear).padStart(4, '0'))}`;
+      const enMonths = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+      const enDate = `${dtObj.getDate()} ${enMonths[dtObj.getMonth()]} R.S. ${era.rsYear}`;
+      const enTime = `${String(dtObj.getHours()).padStart(2,'0')}:${String(dtObj.getMinutes()).padStart(2,'0')} hrs`;
+      const computedSerial = lang === 'en'
+        ? `NO. ${String(Math.max(1, seqNum)).padStart(4, '0')}/${String(era.rsYear).padStart(4, '0')}`
+        : (seqNum > 0
+          ? `เลขที่ ${toThaiNum(String(seqNum).padStart(4, '0'))}/${toThaiNum(String(era.rsYear).padStart(4, '0'))}`
+          : `เลขที่ ๐๐๐๑/${toThaiNum(String(era.rsYear).padStart(4, '0'))}`);
       const computedMorse = Array.from(msgVal.trim())
         .map(ch => MORSE_MAP[ch.toUpperCase()])
         .filter(Boolean)
@@ -1286,14 +1295,15 @@
       const sigOverride = (params.get('sig') || '').trim();
 
       const slipData = {
+        lang,
         serial: params.get('no') || computedSerial,
-        sender: params.get('from') || params.get('f') || 'ไม่ระบุ',
-        receiver: params.get('to') || params.get('t') || 'ไม่ระบุ',
+        sender: params.get('from') || params.get('f') || (lang === 'en' ? 'Anonymous' : 'ไม่ระบุ'),
+        receiver: params.get('to') || params.get('t') || (lang === 'en' ? 'Anonymous' : 'ไม่ระบุ'),
         message: msgVal,
         morse: params.get('morse') || computedMorse,
-        dateStr: params.get('date') || era.dateStr,
-        fullTime: params.get('time') || era.fullTime,
-        rsText: params.get('rs') || era.rsText,
+        dateStr: params.get('date') || (lang === 'en' ? enDate : era.dateStr),
+        fullTime: params.get('time') || (lang === 'en' ? enTime : era.fullTime),
+        rsText: params.get('rs') || (lang === 'en' ? `R.S. ${era.rsYear}` : era.rsText),
         officerIdx,
         officerName: sigOverride || undefined
       };

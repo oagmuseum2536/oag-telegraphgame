@@ -41,8 +41,9 @@
 #define COL_STAMP       0x88E3 // #8f1d1d ตราประทับสีแดง
 
 #define TOUCH_Z_THRESHOLD 65
-#define IDLE_RESET_MS     150000UL // รีเซ็ตกลับหน้าแรกอัตโนมัติเมื่อไม่มีการใช้งาน 2.5 นาที
-#define IDLE_DIM_MS       300000UL // หรี่ไฟจอเหลือ 10% อัตโนมัติเมื่อไม่มีการใช้งาน 5 นาที
+#define IDLE_ATTRACT_MS   45000UL  // เข้าโหมด Attract Mode โชว์แอนิเมชันเมื่อว่าง 45 วินาที
+#define IDLE_RESET_MS     120000UL // รีเซ็ตกลับหน้าแรกอัตโนมัติเมื่อไม่มีการใช้งาน 2 นาที
+#define IDLE_DIM_MS       180000UL // หรี่ไฟจอเหลือ 10% อัตโนมัติเมื่อไม่มีการใช้งาน 3 นาที
 #define BL_BRIGHT_FULL    255
 #define BL_BRIGHT_DIM     26       // ~10% ของ 255
 
@@ -65,7 +66,7 @@ int officerCount = 4;
 bool officerLockMode = false;
 int officerLockIdx = 0;
 
-enum AppScreen { SCREEN_MENU, SCREEN_WIFI, SCREEN_FORM, SCREEN_KEYING, SCREEN_SLIP, SCREEN_QR };
+enum AppScreen { SCREEN_MENU, SCREEN_WIFI, SCREEN_FORM, SCREEN_KEYING, SCREEN_SLIP, SCREEN_QR, SCREEN_ATTRACT };
 enum ActiveField { FIELD_SENDER = 0, FIELD_RECEIVER = 1, FIELD_MESSAGE = 2 };
 enum LoadedFont {
   FONT_NONE = 0,
@@ -101,6 +102,7 @@ TouchCal tcal = { false, false, 300, 3800, 300, 3800 };
 
 // ข้อมูลผู้ส่ง - ผู้รับ - ข้อความ (เริ่มต้นว่างเปล่า ให้ผู้เยี่ยมชมกรอกเอง)
 String fields[3] = { "", "", "" };
+String currentLang = "th";
 
 // ข้อความแนะนำ 5 คำ (ขนาดพอดีจอ 320px แตะเลือกได้ทันที)
 static const char* SUGGESTIONS[] = {
@@ -133,6 +135,7 @@ struct SlipRecord {
   String dateStr;
   String fullTime;
   String qrUrl;
+  String lang;
 };
 SlipRecord lastSlip;
 
@@ -1075,12 +1078,14 @@ void buildCurrentSlipRecord() {
   lastSlip.epoch = ep;
   lastSlip.serialAscii = String(sBuf);
   lastSlip.serialThai = formatSlipSerialThai(seq, era.rsYear);
-  lastSlip.sender = fields[FIELD_SENDER].length() ? fields[FIELD_SENDER] : "ไม่ระบุ";
-  lastSlip.receiver = fields[FIELD_RECEIVER].length() ? fields[FIELD_RECEIVER] : "ไม่ระบุ";
+  String emptyLbl = (currentLang == "en") ? "Anonymous" : "ไม่ระบุ";
+  lastSlip.sender = fields[FIELD_SENDER].length() ? fields[FIELD_SENDER] : emptyLbl;
+  lastSlip.receiver = fields[FIELD_RECEIVER].length() ? fields[FIELD_RECEIVER] : emptyLbl;
   lastSlip.message = fields[FIELD_MESSAGE];
   lastSlip.officerName = getActiveOfficerName(seq);
   lastSlip.dateStr = toThaiNum(era.dateStr);
   lastSlip.fullTime = toThaiNum(era.fullTime);
+  lastSlip.lang = currentLang;
 
   // หากยังไม่ได้ตั้งค่า GitHub Pages จริง ให้ชี้ QR มาที่ /slip บนบอร์ด ESP32 โดยตรง (ไม่ติด 404!)
   String baseUrl = savedQrBaseUrl;
@@ -1093,7 +1098,8 @@ void buildCurrentSlipRecord() {
     "&f=" + urlEncodeUTF8(lastSlip.sender) +
     "&t=" + urlEncodeUTF8(lastSlip.receiver) +
     "&m=" + urlEncodeUTF8(lastSlip.message) +
-    "&sig=" + urlEncodeUTF8(lastSlip.officerName);
+    "&sig=" + urlEncodeUTF8(lastSlip.officerName) +
+    (currentLang == "en" ? "&lang=en" : "");
 }
 
 void drawSlipScreen(bool createNewRecord, bool autoReplay) {
@@ -1267,7 +1273,147 @@ void resetForNewVisitor() {
   drawFormScreen();
 }
 
+// ============================================================================
+// ATTRACT MODE (แอนิเมชันเรียกผู้เข้าชมแบบเงียบ พร้อมไฟกะพริบจังหวะมอร์ส)
+// ============================================================================
+struct AttractItem {
+  const char* text;
+  const char* morse;
+};
+static const AttractItem ATTRACT_ITEMS[] = {
+  { "ขอความเป็นธรรม", "-.-. --- -.-. .- --" },
+  { "สวัสดี ร.ศ. ๒๔๕", "... .-- -.. ..--- ....- ....." },
+  { "แจ้งเหตุด่วน", "-.-. .... -.. .-- -." },
+  { "JUSTICE • OAG", ".--- ..- ... - .. -.-. ." }
+};
+constexpr int ATTRACT_COUNT = sizeof(ATTRACT_ITEMS) / sizeof(ATTRACT_ITEMS[0]);
+int attractItemIdx = 0;
+int attractCharIdx = 0;
+bool attractLampOn = false;
+unsigned long attractNextTickMs = 0;
+unsigned long attractSlideMs = 0;
+bool attractCtaBright = true;
+
+void drawAttractLamp(bool on) {
+  int cx = 160, cy = 62;
+  if (on) {
+    tft.fillCircle(cx, cy, 20, 0x7800);
+    tft.fillCircle(cx, cy, 14, TFT_RED);
+    tft.fillCircle(cx - 4, cy - 4, 4, 0xFDB8);
+  } else {
+    tft.fillCircle(cx, cy, 20, COL_CARD);
+    tft.drawCircle(cx, cy, 19, COL_GOLD);
+    tft.fillCircle(cx, cy, 12, 0x3000);
+  }
+}
+
+void drawAttractMorseLine(const char* morse, int activeIdx) {
+  tft.fillRect(14, 134, 292, 26, COL_CARD);
+  int len = strlen(morse);
+  int totalW = 0;
+  for (int i = 0; i < len; i++) {
+    if (morse[i] == '.') totalW += 10;
+    else if (morse[i] == '-') totalW += 20;
+    else totalW += 8;
+  }
+  int x = max(18, (320 - totalW) / 2);
+  for (int i = 0; i < len && x < 302; i++) {
+    uint16_t col = (i < activeIdx) ? COL_GOLD : ((i == activeIdx && attractLampOn) ? TFT_RED : 0x528A);
+    if (morse[i] == '.') {
+      tft.fillCircle(x + 3, 147, 3, col);
+      x += 10;
+    } else if (morse[i] == '-') {
+      tft.fillRoundRect(x, 144, 15, 6, 3, col);
+      x += 20;
+    } else {
+      x += 8;
+    }
+  }
+}
+
+void drawAttractCta(bool bright) {
+  uint16_t bg = bright ? COL_GOLD : 0x8340;
+  tft.fillRoundRect(14, 186, 292, 42, 10, bg);
+  tft.drawRoundRect(14, 186, 292, 42, 10, TFT_WHITE);
+  selectFont(FONT_UI);
+  tft.setTextDatum(MC_DATUM);
+  tft.setTextColor(TFT_BLACK, bg);
+  tft.drawString("กดปุ่มแดง เพื่อส่งโทรเลข ร.ศ. ๒๔๕", 160, 207);
+}
+
+void drawAttractScreen() {
+  tft.fillScreen(COL_BG);
+  drawTopBar();
+
+  tft.fillRoundRect(10, 28, 300, 148, 10, COL_CARD);
+  tft.drawRoundRect(10, 28, 300, 148, 10, COL_GOLD);
+
+  attractCharIdx = 0;
+  attractLampOn = false;
+  attractNextTickMs = millis() + 250;
+  attractSlideMs = millis();
+  attractCtaBright = true;
+
+  drawAttractLamp(false);
+
+  selectFont(FONT_UI_TITLE);
+  tft.setTextDatum(MC_DATUM);
+  tft.setTextColor(TFT_WHITE, COL_CARD);
+  tft.drawString(ATTRACT_ITEMS[attractItemIdx].text, 160, 106);
+
+  drawAttractMorseLine(ATTRACT_ITEMS[attractItemIdx].morse, -1);
+  drawAttractCta(true);
+}
+
+void updateAttractAnimation() {
+  if (currentScreen != SCREEN_ATTRACT || isScreenDimmed) return;
+  unsigned long now = millis();
+  if (now < attractNextTickMs) return;
+
+  const char* morse = ATTRACT_ITEMS[attractItemIdx].morse;
+  int len = strlen(morse);
+
+  if (attractCharIdx >= len) {
+    if (now - attractSlideMs < 5500) {
+      attractCtaBright = !attractCtaBright;
+      drawAttractCta(attractCtaBright);
+      attractNextTickMs = now + 550;
+      return;
+    }
+    attractItemIdx = (attractItemIdx + 1) % ATTRACT_COUNT;
+    drawAttractScreen();
+    return;
+  }
+
+  char ch = morse[attractCharIdx];
+  if (ch == ' ') {
+    attractLampOn = false;
+    drawAttractLamp(false);
+    attractCharIdx++;
+    attractNextTickMs = now + 180;
+    return;
+  }
+
+  if (!attractLampOn) {
+    attractLampOn = true;
+    drawAttractLamp(true);
+    drawAttractMorseLine(morse, attractCharIdx);
+    attractNextTickMs = now + (ch == '-' ? 260 : 110);
+  } else {
+    attractLampOn = false;
+    drawAttractLamp(false);
+    attractCharIdx++;
+    drawAttractMorseLine(morse, attractCharIdx);
+    attractNextTickMs = now + 110;
+  }
+}
+
 void handleMorseKeyRelease(unsigned long durationMs) {
+  if (currentScreen == SCREEN_ATTRACT || currentScreen == SCREEN_MENU) {
+    currentScreen = SCREEN_FORM;
+    drawFormScreen();
+    return;
+  }
   if (currentScreen == SCREEN_FORM) {
     startKeyingFromForm();
     return;
@@ -1394,8 +1540,11 @@ void setupWebRemote() {
     fields[FIELD_SENDER]   = webServer.arg("sender");   fields[FIELD_SENDER].trim();
     fields[FIELD_RECEIVER] = webServer.arg("receiver"); fields[FIELD_RECEIVER].trim();
     fields[FIELD_MESSAGE]  = webServer.arg("message");  fields[FIELD_MESSAGE].trim();
+    if (webServer.hasArg("lang")) {
+      currentLang = (webServer.arg("lang") == "en") ? "en" : "th";
+    }
     webServer.send(200, "application/json", "{\"ok\":true}");
-    if (currentScreen == SCREEN_MENU) {
+    if (currentScreen == SCREEN_MENU || currentScreen == SCREEN_ATTRACT) {
       currentScreen = SCREEN_FORM;
       drawFormScreen();
     } else if (currentScreen == SCREEN_FORM) {
@@ -1408,6 +1557,9 @@ void setupWebRemote() {
     String s = webServer.arg("sender");   s.trim();
     String r = webServer.arg("receiver"); r.trim();
     String m = webServer.arg("message");  m.trim();
+    if (webServer.hasArg("lang")) {
+      currentLang = (webServer.arg("lang") == "en") ? "en" : "th";
+    }
     if (m.length() == 0) {
       webServer.send(400, "application/json", "{\"ok\":false,\"error\":\"กรุณากรอกข้อความ\"}");
       return;
@@ -1677,14 +1829,44 @@ void setupWebRemote() {
     webServer.send(200, "application/json", "{\"ok\":true,\"vol\":" + String(speakerVolume) + "}");
   });
 
+  // หน้า Live Telegraph Wall สำหรับจอทีวี / โปรเจกเตอร์ในงานนิทรรศการ
+  webServer.on("/wall", HTTP_GET, []() {
+    if (fsReady && LittleFS.exists("/wall.html")) {
+      File f = LittleFS.open("/wall.html", "r");
+      webServer.streamFile(f, "text/html; charset=utf-8");
+      f.close();
+    } else {
+      webServer.send(404, "text/plain", "wall.html not found");
+    }
+  });
+
   webServer.on("/api/status", HTTP_GET, []() {
+    auto jEsc = [](String s) {
+      s.replace("\\", "\\\\");
+      s.replace("\"", "\\\"");
+      s.replace("\r", "");
+      s.replace("\n", " ");
+      return s;
+    };
     bool hasSlip = (currentScreen == SCREEN_SLIP || currentScreen == SCREEN_QR);
     String json = "{\"screen\":" + String((int)currentScreen) +
                   ",\"hasSlip\":" + String(hasSlip ? "true" : "false") +
                   ",\"replayId\":" + String(replayCounter) +
                   ",\"vol\":" + String(speakerVolume) +
-                  ",\"morse\":\"" + currentMorseRaw + "\"" +
-                  ",\"qrUrl\":\"" + lastSlip.qrUrl + "\"}";
+                  ",\"lang\":\"" + currentLang + "\"" +
+                  ",\"morse\":\"" + jEsc(currentMorseRaw) + "\"" +
+                  ",\"qrUrl\":\"" + jEsc(lastSlip.qrUrl) + "\"" +
+                  ",\"slipSeq\":" + String(lastSlip.seqNum) +
+                  ",\"slipEpoch\":" + String((unsigned long)lastSlip.epoch) +
+                  ",\"slipSerial\":\"" + jEsc(lastSlip.serialThai) + "\"" +
+                  ",\"slipSender\":\"" + jEsc(lastSlip.sender) + "\"" +
+                  ",\"slipReceiver\":\"" + jEsc(lastSlip.receiver) + "\"" +
+                  ",\"slipMessage\":\"" + jEsc(lastSlip.message) + "\"" +
+                  ",\"slipOfficer\":\"" + jEsc(lastSlip.officerName) + "\"" +
+                  ",\"slipDate\":\"" + jEsc(lastSlip.dateStr) + "\"" +
+                  ",\"slipTime\":\"" + jEsc(lastSlip.fullTime) + "\"" +
+                  ",\"slipLang\":\"" + jEsc(lastSlip.lang.length() ? lastSlip.lang : String("th")) + "\"}";
+    webServer.sendHeader("Cache-Control", "no-store");
     webServer.send(200, "application/json", json);
   });
 
@@ -1699,14 +1881,15 @@ void setup() {
   Serial.begin(115200);
   delay(200);
 
-  // ตั้งค่า PWM Backlight GPIO 21 (รองรับโหมดถนอมจอหรี่แสง 10% เมื่อพักใช้งาน 5 นาที)
-  ledcAttach(TFT_BL_PIN, 5000, 8);
-  setBacklightBrightness(BL_BRIGHT_FULL);
   pinMode(PIN_MORSE_KEY, INPUT_PULLUP);
   initSpeakerDAC();
 
   tft.init();
   tft.setRotation(1);
+
+  // ต้องตั้งค่า PWM Backlight GPIO 21 หลัง tft.init() เพราะ TFT_eSPI::init() จะรีเซ็ตขา TFT_BL กลับเป็น digitalWrite
+  ledcAttach(TFT_BL_PIN, 5000, 8);
+  setBacklightBrightness(BL_BRIGHT_FULL);
 
   SPI.begin(XPT2046_CLK, XPT2046_MISO, XPT2046_MOSI, XPT2046_CS);
   pinMode(XPT2046_CS, OUTPUT);
@@ -1749,10 +1932,18 @@ void setup() {
 void checkIdleTimers() {
   unsigned long idle = millis() - lastActivityMs;
 
-  // 1. รีเซ็ตกลับหน้าแรกอัตโนมัติเมื่อไม่มีการใช้งานเกิน 2.5 นาที (ป้องกันค้างหน้าเคาะ/QR/พิมพ์ค้าง)
+  // 1. โหมด Attract Mode: เมื่ออยู่หน้าเมนูหรือหน้าฟอร์มว่างเกิน 45 วินาที ให้โชว์แอนิเมชันเรียกผู้เข้าชมแบบเงียบ
+  bool hasDraft = fields[0].length() || fields[1].length() || fields[2].length();
+  if (!isScreenDimmed && idle > IDLE_ATTRACT_MS &&
+      (currentScreen == SCREEN_MENU || (currentScreen == SCREEN_FORM && !hasDraft))) {
+    currentScreen = SCREEN_ATTRACT;
+    drawAttractScreen();
+    Serial.println("[IDLE] Entering Attract Mode");
+  }
+
+  // 2. รีเซ็ตกลับหน้าแรกอัตโนมัติเมื่อไม่มีการใช้งานเกิน 2 นาที (ป้องกันค้างหน้าเคาะ/QR/พิมพ์ค้าง)
   if (!idleResetDone && idle > IDLE_RESET_MS) {
     idleResetDone = true;
-    bool hasDraft = fields[0].length() || fields[1].length() || fields[2].length();
     if (currentScreen == SCREEN_KEYING || currentScreen == SCREEN_SLIP ||
         currentScreen == SCREEN_QR || (currentScreen == SCREEN_FORM && hasDraft)) {
       stopMorseTone();
@@ -1761,17 +1952,17 @@ void checkIdleTimers() {
       fields[FIELD_RECEIVER] = "";
       fields[FIELD_MESSAGE] = "";
       stepCount = 0;
-      currentScreen = SCREEN_FORM;
-      drawFormScreen();
-      Serial.println("[IDLE] Auto-reset to blank form after 2.5 min");
+      currentScreen = SCREEN_ATTRACT;
+      drawAttractScreen();
+      Serial.println("[IDLE] Auto-reset to Attract Mode after 2 min");
     }
   }
 
-  // 2. โหมดถนอมจอ: หรี่ไฟ Backlight เหลือ 10% เมื่อไม่มีการใช้งานเกิน 5 นาที
+  // 3. โหมดถนอมจอ: หรี่ไฟ Backlight เหลือ 10% เมื่อไม่มีการใช้งานเกิน 3 นาที
   if (!isScreenDimmed && idle > IDLE_DIM_MS) {
     isScreenDimmed = true;
     setBacklightBrightness(BL_BRIGHT_DIM);
-    Serial.println("[IDLE] Screen dimmed to 10% after 5 min");
+    Serial.println("[IDLE] Screen dimmed to 10% after 3 min");
   }
 }
 
@@ -1779,6 +1970,7 @@ void loop() {
   webServer.handleClient();
   handleSerialCommands();
   checkIdleTimers();
+  updateAttractAnimation();
 
   // 1. ปุ่มหัวเห็ด EB2F-11M
   int raw = digitalRead(PIN_MORSE_KEY);
@@ -1829,7 +2021,10 @@ void loop() {
     lastTouchMs = millis();
     if (wasDim) return; // แตะครั้งแรกตอนจอหรี่ ให้แค่ปลุกจอสว่าง 100% โดยไม่เผลอกดปุ่ม
 
-    if (currentScreen == SCREEN_MENU) {
+    if (currentScreen == SCREEN_ATTRACT) {
+      currentScreen = SCREEN_FORM;
+      drawFormScreen();
+    } else if (currentScreen == SCREEN_MENU) {
       handleMenuTouch(tx, ty);
     } else if (currentScreen == SCREEN_WIFI) {
       handleWifiTouch(tx, ty);
