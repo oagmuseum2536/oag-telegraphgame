@@ -6,6 +6,7 @@ esp32-cyd-firmware/config.local.h
 .vscode/
 build/
 *.bin
+!esp32-cyd-firmware/ota/*.bin
 *.elf
 *.ino.cpp
 
