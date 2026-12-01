@@ -33,10 +33,16 @@
 #define GMT_OFFSET_SEC           (7 * 3600) // เวลาไทย UTC+7
 #define DAYLIGHT_OFFSET_SEC      0
 
-// ---------------- 2. URL สำหรับ QR CODE โหลดใบโทรเลข PNG ----------------
+// ---------------- 2. URL สำหรับ QR CODE และ GITHUB OTA ----------------
 // ชี้ไปยัง GitHub Pages ที่มีไฟล์ web-simulator-320x240/index.html + ฟอนต์
 #ifndef QR_BASE_URL
   #define QR_BASE_URL      "https://oagmuseum2536.github.io/oag-telegraphgame/web-simulator-320x240/"
+#endif
+#ifndef FW_VERSION
+  #define FW_VERSION       "2026.12.01-ota2"
+#endif
+#ifndef GITHUB_RAW_BASE
+  #define GITHUB_RAW_BASE  "https://raw.githubusercontent.com/oagmuseum2536/oag-telegraphgame/main/esp32-cyd-firmware"
 #endif
 
 // ---------------- 3. BACKUP WEBHOOK (ไม่บังคับ) ----------------

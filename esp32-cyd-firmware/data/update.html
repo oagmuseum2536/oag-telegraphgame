@@ -141,6 +141,18 @@
       <div id="statusBox" class="status">พร้อมอัปเดตระบบไร้สาย</div>
       <div id="progWrap" class="prog-wrap"><div id="progBar" class="prog-bar"></div></div>
 
+      <!-- 0. GitHub Auto-Update (1-Click!) -->
+      <div class="card" style="border-color:rgba(212,175,55,.45);">
+        <h2>🚀 อัปเดตจาก GitHub อัตโนมัติ (ไม่ต้องเลือกไฟล์)</h2>
+        <p class="desc">ดึงไฟล์ล่าสุดจาก <b>oagmuseum2536/oag-telegraphgame</b> ผ่าน Wi-Fi โดยตรง (ต้องต่อ Wi-Fi ที่มีอินเทอร์เน็ต)</p>
+        <div id="ghVerBox" class="desc" style="color:#fde68a; background:#0e121b; padding:8px 10px; border-radius:8px;">
+          เวอร์ชันในเครื่อง: <b id="curVer">-</b>
+        </div>
+        <button id="btnGhCheck" class="btn-sub" type="button">🔄 เช็กเวอร์ชันล่าสุดบน GitHub</button>
+        <button id="btnGhWeb" class="btn-main" type="button">🌐 อัปเดตหน้าเว็บทั้งหมดจาก GitHub (เก็บประวัติ CSV ไว้)</button>
+        <button id="btnGhFw" class="btn-sub" style="border-color:#22c55e; color:#86efac;" type="button">⚡ อัปเดต Firmware จาก GitHub อัตโนมัติ</button>
+      </div>
+
       <!-- 1. Single File Upload (Keeps CSV!) -->
       <div class="card">
         <h2>1. อัปเดตไฟล์หน้าเว็บ / ฟอนต์รายไฟล์ (แนะนำ)</h2>
@@ -218,6 +230,8 @@
     function renderInfo(d) {
       document.getElementById('stSketch').textContent = `${fmtKB(d.sketchSize)} / ${fmtKB(d.freeSketch)}`;
       document.getElementById('stFs').textContent = `${fmtKB(d.fsUsed)} / ${fmtKB(d.fsTotal)}`;
+      const curVerEl = document.getElementById('curVer');
+      if (curVerEl) curVerEl.textContent = d.version || '-';
       const box = document.getElementById('fileList');
       box.innerHTML = '';
       (d.files || []).forEach(f => {
@@ -227,6 +241,72 @@
         box.appendChild(s);
       });
     }
+
+    function setButtonsDisabled(disabled) {
+      document.querySelectorAll('#otaPanel button').forEach(b => b.disabled = disabled);
+    }
+
+    document.getElementById('btnGhCheck').onclick = async () => {
+      setButtonsDisabled(true);
+      setStatus('กำลังเช็กเวอร์ชันล่าสุดจาก GitHub...');
+      try {
+        const r = await fetch('/api/ota/github/check?pin=' + encodeURIComponent(pin), { cache: 'no-store' });
+        const d = await r.json();
+        if (r.ok && d.ok && d.remote) {
+          const same = d.current === d.remote.version;
+          const notes = d.remote.notes ? ` — ${d.remote.notes}` : '';
+          document.getElementById('ghVerBox').innerHTML =
+            `ในเครื่อง: <b>${d.current}</b> | ล่าสุดบน GitHub: <b>${d.remote.version}</b>${notes}`;
+          setStatus(same ? 'บอร์ดเป็นเวอร์ชันล่าสุดแล้ว!' : `พบเวอร์ชันใหม่ ${d.remote.version} พร้อมอัปเดต!`, 'ok');
+        } else {
+          setStatus(d.error || 'เช็กเวอร์ชันไม่สำเร็จ', 'err');
+        }
+      } catch (_) {
+        setStatus('เชื่อมต่อบอร์ดไม่ได้', 'err');
+      } finally {
+        setButtonsDisabled(false);
+      }
+    };
+
+    document.getElementById('btnGhWeb').onclick = async () => {
+      if (!confirm('อัปเดตไฟล์หน้าเว็บทั้งหมด 7 ไฟล์จาก GitHub ทันที? (ประวัติ CSV จะไม่หาย)')) return;
+      setButtonsDisabled(true);
+      setStatus('กำลังดาวน์โหลดไฟล์หน้าเว็บทั้งหมดจาก GitHub (~5-10 วินาที)...');
+      try {
+        const r = await fetch('/api/ota/github?pin=' + encodeURIComponent(pin) + '&mode=web', { method: 'POST' });
+        const d = await r.json();
+        if (r.ok && d.ok) {
+          setStatus(`อัปเดตหน้าเว็บจาก GitHub สำเร็จ (${d.updated} ไฟล์, ${(d.bytes / 1024).toFixed(1)} KB) กำลังรีเฟรช...`, 'ok');
+          setTimeout(() => location.reload(), 1200);
+        } else {
+          setStatus(d.error || 'อัปเดตหน้าเว็บไม่สำเร็จ', 'err');
+          setButtonsDisabled(false);
+        }
+      } catch (_) {
+        setStatus('เชื่อมต่อบอร์ดไม่ได้ระหว่างอัปเดต', 'err');
+        setButtonsDisabled(false);
+      }
+    };
+
+    document.getElementById('btnGhFw').onclick = async () => {
+      if (!confirm('ยืนยันดาวน์โหลดและอัปเดต Firmware ล่าสุดจาก GitHub? บอร์ดจะรีสตาร์ตเองเมื่อเสร็จ (~20-40 วินาที)')) return;
+      setButtonsDisabled(true);
+      setStatus('กำลังดาวน์โหลดและติดตั้ง Firmware จาก GitHub กรุณาอย่าปิดไฟบอร์ด...');
+      try {
+        const r = await fetch('/api/ota/github?pin=' + encodeURIComponent(pin) + '&mode=firmware', { method: 'POST' });
+        const d = await r.json();
+        if (r.ok && d.ok) {
+          setStatus('อัปเดต Firmware จาก GitHub สำเร็จ! บอร์ดกำลังรีสตาร์ต (~10 วินาที)...', 'ok');
+          setTimeout(() => location.reload(), 10000);
+        } else {
+          setStatus(d.error || 'อัปเดต Firmware ไม่สำเร็จ', 'err');
+          setButtonsDisabled(false);
+        }
+      } catch (_) {
+        setStatus('การเชื่อมต่อหลุดระหว่างอัปเดต (หากบอร์ดกำลังรีสตาร์ตให้รอ 10 วินาทีแล้วรีเฟรช)', 'err');
+        setButtonsDisabled(false);
+      }
+    };
 
     function uploadFile(endpoint, file, label, willReboot) {
       if (!file) { setStatus('กรุณาเลือกไฟล์ก่อนครับ', 'err'); return; }

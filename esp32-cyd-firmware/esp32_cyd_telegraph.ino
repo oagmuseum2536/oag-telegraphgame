@@ -12,6 +12,7 @@
 
 #include <SPI.h>
 #include <WiFi.h>
+#include <WiFiClientSecure.h>
 #include <WebServer.h>
 #include <HTTPClient.h>
 #include <Preferences.h>
@@ -1551,6 +1552,114 @@ void resumeAudioAfterOta() {
   if (audioTimer) timerStart(audioTimer);
 }
 
+bool downloadUrlToLittleFS(const String& url, const String& localPath, size_t& bytesOut, String& errOut) {
+  WiFiClientSecure client;
+  client.setInsecure();
+  HTTPClient http;
+  http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
+  http.setTimeout(15000);
+  if (!http.begin(client, url)) {
+    errOut = "เริ่มเชื่อมต่อ HTTPS ไม่ได้";
+    return false;
+  }
+  int code = http.GET();
+  if (code != HTTP_CODE_OK) {
+    errOut = "HTTP " + String(code) + " (" + localPath + ")";
+    http.end();
+    return false;
+  }
+  String tmpPath = localPath + ".tmp";
+  File f = LittleFS.open(tmpPath, "w");
+  if (!f) {
+    errOut = "เปิดไฟล์เขียนไม่ได้: " + tmpPath;
+    http.end();
+    return false;
+  }
+  WiFiClient* stream = http.getStreamPtr();
+  uint8_t buf[1024];
+  int remaining = http.getSize();
+  bytesOut = 0;
+  unsigned long lastDataMs = millis();
+  while (http.connected() && (remaining > 0 || remaining == -1)) {
+    size_t avail = stream->available();
+    if (avail) {
+      size_t toRead = avail > sizeof(buf) ? sizeof(buf) : avail;
+      int n = stream->readBytes(buf, toRead);
+      if (n > 0) {
+        if (f.write(buf, n) != (size_t)n) {
+          f.close();
+          LittleFS.remove(tmpPath);
+          http.end();
+          errOut = "เขียนไฟล์ไม่ครบ (พื้นที่อาจเต็ม)";
+          return false;
+        }
+        bytesOut += n;
+        if (remaining > 0) remaining -= n;
+        lastDataMs = millis();
+      }
+    } else {
+      if (millis() - lastDataMs > 8000) break;
+      delay(2);
+    }
+  }
+  f.close();
+  http.end();
+  if (bytesOut == 0 || (remaining > 0)) {
+    LittleFS.remove(tmpPath);
+    errOut = "ดาวน์โหลดไม่สมบูรณ์ (" + localPath + ")";
+    return false;
+  }
+  LittleFS.remove(localPath);
+  LittleFS.rename(tmpPath, localPath);
+  return true;
+}
+
+bool performGithubFirmwareOta(const String& url, String& errOut) {
+  WiFiClientSecure client;
+  client.setInsecure();
+  HTTPClient http;
+  http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
+  http.setTimeout(20000);
+  if (!http.begin(client, url)) {
+    errOut = "เชื่อมต่อ GitHub ไม่ได้";
+    return false;
+  }
+  int code = http.GET();
+  if (code != HTTP_CODE_OK) {
+    errOut = "ไม่พบไฟล์เฟิร์มแวร์บน GitHub (HTTP " + String(code) + ")";
+    http.end();
+    return false;
+  }
+  int totalLen = http.getSize();
+  if (totalLen <= 0) {
+    errOut = "ไม่ทราบขนาดไฟล์เฟิร์มแวร์";
+    http.end();
+    return false;
+  }
+  pauseAudioForOta();
+  if (!Update.begin((size_t)totalLen, U_FLASH)) {
+    errOut = Update.errorString();
+    http.end();
+    resumeAudioAfterOta();
+    return false;
+  }
+  WiFiClient* stream = http.getStreamPtr();
+  size_t written = Update.writeStream(*stream);
+  http.end();
+  if (written != (size_t)totalLen) {
+    Update.abort();
+    errOut = "เขียนไม่ครบ (" + String(written) + "/" + String(totalLen) + ")";
+    resumeAudioAfterOta();
+    return false;
+  }
+  if (!Update.end(true) || Update.hasError()) {
+    errOut = Update.errorString();
+    resumeAudioAfterOta();
+    return false;
+  }
+  return true;
+}
+
 void setupWebRemote() {
   webServer.on("/", HTTP_GET, []() {
     if (fsReady && LittleFS.exists("/remote.html")) {
@@ -1914,12 +2023,102 @@ void setupWebRemote() {
       }
     }
     filesJson += "]";
-    String json = "{\"ok\":true,\"sketchSize\":" + String((unsigned long)ESP.getSketchSize()) +
+    String json = "{\"ok\":true,\"version\":\"" + String(FW_VERSION) + "\"" +
+                  ",\"wifiConnected\":" + String(wifiConnected ? "true" : "false") +
+                  ",\"sketchSize\":" + String((unsigned long)ESP.getSketchSize()) +
                   ",\"freeSketch\":" + String((unsigned long)ESP.getFreeSketchSpace()) +
                   ",\"fsTotal\":" + String((unsigned long)(fsReady ? LittleFS.totalBytes() : 0)) +
                   ",\"fsUsed\":" + String((unsigned long)(fsReady ? LittleFS.usedBytes() : 0)) +
                   ",\"files\":" + filesJson + "}";
     webServer.send(200, "application/json", json);
+  });
+
+  // 0) เช็กเวอร์ชันล่าสุดจาก GitHub (ota/version.json)
+  webServer.on("/api/ota/github/check", HTTP_GET, []() {
+    webServer.sendHeader("Cache-Control", "no-store");
+    if (!checkOtaPin()) {
+      webServer.send(403, "application/json", "{\"ok\":false,\"error\":\"รหัส PIN ไม่ถูกต้อง\"}");
+      return;
+    }
+    if (!wifiConnected) {
+      webServer.send(400, "application/json", "{\"ok\":false,\"error\":\"บอร์ดยังไม่ได้ต่อ Wi-Fi ที่มีอินเทอร์เน็ต\"}");
+      return;
+    }
+    WiFiClientSecure client;
+    client.setInsecure();
+    HTTPClient http;
+    http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
+    http.setTimeout(10000);
+    String url = String(GITHUB_RAW_BASE) + "/ota/version.json";
+    if (!http.begin(client, url)) {
+      webServer.send(500, "application/json", "{\"ok\":false,\"error\":\"เชื่อมต่อ GitHub ไม่ได้\"}");
+      return;
+    }
+    int code = http.GET();
+    String body = (code == HTTP_CODE_OK) ? http.getString() : "";
+    http.end();
+    if (code != HTTP_CODE_OK || body.length() < 2) {
+      webServer.send(502, "application/json", "{\"ok\":false,\"error\":\"ดึงข้อมูลเวอร์ชันจาก GitHub ไม่สำเร็จ (HTTP " + String(code) + ")\"}");
+      return;
+    }
+    webServer.send(200, "application/json", "{\"ok\":true,\"current\":\"" + String(FW_VERSION) + "\",\"remote\":" + body + "}");
+  });
+
+  // 0.5) อัปเดตจาก GitHub อัตโนมัติ (mode=web อัปเดตไฟล์หน้าเว็บทั้งหมด, mode=firmware อัปเดต .bin)
+  webServer.on("/api/ota/github", HTTP_POST, []() {
+    if (!checkOtaPin()) {
+      webServer.send(403, "application/json", "{\"ok\":false,\"error\":\"รหัส PIN ไม่ถูกต้อง\"}");
+      return;
+    }
+    if (!wifiConnected) {
+      webServer.send(400, "application/json", "{\"ok\":false,\"error\":\"บอร์ดยังไม่ได้ต่อ Wi-Fi ที่มีอินเทอร์เน็ต\"}");
+      return;
+    }
+    String mode = webServer.arg("mode");
+    if (mode == "web") {
+      if (!fsReady) {
+        webServer.send(500, "application/json", "{\"ok\":false,\"error\":\"LittleFS not ready\"}");
+        return;
+      }
+      static const char* WEB_FILES[] = {
+        "remote.html", "logs.html", "wall.html", "slip.html",
+        "officers.html", "wifi.html", "update.html"
+      };
+      int updated = 0;
+      size_t totalBytes = 0;
+      String err;
+      for (const char* fn : WEB_FILES) {
+        String url = String(GITHUB_RAW_BASE) + "/data/" + String(fn);
+        size_t sz = 0;
+        if (!downloadUrlToLittleFS(url, "/" + String(fn), sz, err)) {
+          err.replace("\"", "\\\"");
+          webServer.send(500, "application/json", "{\"ok\":false,\"error\":\"" + err + "\"}");
+          return;
+        }
+        updated++;
+        totalBytes += sz;
+      }
+      webServer.send(200, "application/json",
+                     "{\"ok\":true,\"updated\":" + String(updated) +
+                     ",\"bytes\":" + String((unsigned long)totalBytes) + "}");
+      return;
+    }
+
+    if (mode == "firmware") {
+      String fwUrl = String(GITHUB_RAW_BASE) + "/ota/cyd_ili9341.bin";
+      String err;
+      if (!performGithubFirmwareOta(fwUrl, err)) {
+        err.replace("\"", "\\\"");
+        webServer.send(500, "application/json", "{\"ok\":false,\"error\":\"" + err + "\"}");
+        return;
+      }
+      webServer.send(200, "application/json", "{\"ok\":true,\"reboot\":true}");
+      delay(500);
+      ESP.restart();
+      return;
+    }
+
+    webServer.send(400, "application/json", "{\"ok\":false,\"error\":\"โหมดไม่ถูกต้อง (ใช้ web หรือ firmware)\"}");
   });
 
   // 1) อัปเดตเฟิร์มแวร์ firmware.bin (สล็อต OTA อัตโนมัติ)
