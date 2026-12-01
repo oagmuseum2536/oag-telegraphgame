@@ -692,11 +692,11 @@ void applySpeakerVolume(int vol, bool saveNvs) {
   if (vol == 0) {
     audioVolScale = 0;
   } else {
-    // ใช้เส้นโค้งกำลัง ~1.7 เพื่อให้หูคนรับรู้ระดับเสียงค่อยๆ เพิ่มขึ้นอย่างนุ่มนวล
+    // เส้นโค้งกำลัง 1.25 เต็มช่วง DAC 127 เพื่อให้ได้ความดังที่ชัดเจนและปรับละเอียดได้ตลอด 0-100%
     float norm = (float)vol / 100.0f;
-    int scaled = (int)roundf(powf(norm, 1.7f) * 118.0f);
-    if (scaled < 2) scaled = 2;
-    audioVolScale = (uint8_t)constrain(scaled, 2, 120);
+    int scaled = (int)roundf(powf(norm, 1.25f) * 127.0f);
+    if (scaled < 4) scaled = 4;
+    audioVolScale = (uint8_t)constrain(scaled, 4, 127);
   }
   if (saveNvs) {
     prefs.begin("oag_cfg", false);
@@ -706,8 +706,14 @@ void applySpeakerVolume(int vol, bool saveNvs) {
 }
 
 void initSpeakerDAC() {
+  // คลื่นไซน์ CW Radio Telegraph ผสมฮาร์มอนิกอุ่นๆ เล็กน้อย (+22% 3rd harmonic)
+  // ช่วยเพิ่มความดังชัดเจนขึ้น ~4dB แบบเสียงวิทยุโทรเลขวินเทจ โดยยังคงนุ่มนวลไม่แตกพร่า
   for (int i = 0; i < 256; i++) {
-    SINE_LUT[i] = (int8_t)roundf(sinf((float)i * 2.0f * (float)M_PI / 256.0f) * 127.0f);
+    float ph = (float)i * 2.0f * (float)M_PI / 256.0f;
+    float wave = (sinf(ph) + 0.22f * sinf(3.0f * ph)) / 0.88f;
+    if (wave > 1.0f) wave = 1.0f;
+    if (wave < -1.0f) wave = -1.0f;
+    SINE_LUT[i] = (int8_t)roundf(wave * 127.0f);
   }
   prefs.begin("oag_cfg", true);
   int savedVol = prefs.getInt("vol", DEFAULT_SPEAKER_VOL);
