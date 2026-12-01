@@ -49,7 +49,25 @@
       width:100%; padding:15px; border:none; border-radius:12px; font-size:17px;
       font-weight:800; cursor:pointer; color:#111;
       background:linear-gradient(135deg, #ecc962, #b88b1e);
+      transition: opacity .15s, filter .15s;
     }
+    .btn-main:disabled {
+      background:#262d3d; color:#94a3b8; cursor:not-allowed;
+      border:1px solid rgba(255,255,255,.12);
+    }
+    .busy-box {
+      display:none; flex-direction:column; gap:8px;
+      padding:10px 12px; border-radius:10px;
+      background:rgba(212,175,55,.1); border:1px solid rgba(212,175,55,.45);
+    }
+    .busy-box.show { display:flex; }
+    .busy-text { font-size:13px; color:#fde68a; line-height:1.4; }
+    .btn-force {
+      align-self:flex-start; padding:6px 11px; border-radius:8px;
+      background:rgba(239,68,68,.16); color:#fca5a5;
+      border:1px solid rgba(239,68,68,.45); font-size:12px; font-weight:700; cursor:pointer;
+    }
+    body.kiosk-locked #qrLink { display:none !important; }
     .btn-row { display:grid; grid-template-columns:1fr 1fr 1fr; gap:8px; }
     .top-tools { display:grid; grid-template-columns:1fr 1fr 1fr; gap:8px; }
     .tool-btn {
@@ -240,6 +258,10 @@
         <input id="message" maxlength="18" placeholder="พิมพ์ข้อความ หรือแตะคำแนะนำด้านล่าง..." />
         <div id="chips" class="chips"></div>
       </div>
+      <div id="busyBox" class="busy-box">
+        <div id="busyText" class="busy-text">⏳ คิวก่อนหน้ากำลังเคาะ/ดูใบโทรเลขอยู่ — พิมพ์เตรียมรอไว้ได้เลย</div>
+        <button id="btnForceSend" class="btn-force" type="button">⚡ ข้ามคิว / ส่งแทนทันที</button>
+      </div>
       <button id="btnSend" class="btn-main">ส่งไปที่เครื่องเคาะโทรเลข</button>
     </div>
 
@@ -262,6 +284,7 @@
       <a href="/logs" class="link-btn staff-only">ประวัติ</a>
       <a href="/officers" class="link-btn staff-only">เจ้าหน้าที่</a>
       <a href="/wifi" class="link-btn staff-only">ตั้งค่า Wi-Fi</a>
+      <a href="/update" class="link-btn staff-only">อัปเดต OTA</a>
       <button id="btnKioskLock" class="link-btn" type="button">🔒 ล็อคโหมดผู้เข้าชม</button>
     </div>
   </div>
@@ -316,7 +339,12 @@
         unlockBtn: '🔐 ปลดล็อคเจ้าหน้าที่',
         errEmpty: 'กรุณาพิมพ์ข้อความ หรือเลือกคำแนะนำก่อนครับ',
         sending: 'กำลังส่งข้อความไปยังหน้าจอ ESP32...',
-        sentOk: 'ส่งขึ้นจอเรียบร้อย! กดเคาะปุ่มหัวเห็ด EB2F-11M ได้เลย',
+        sentOk: 'ส่งขึ้นจอเรียบร้อย! เชิญเคาะปุ่มหัวเห็ดสีแดง (ล้างช่องพิมพ์เพื่อความเป็นส่วนตัวแล้ว)',
+        busyBanner: '⏳ คิวก่อนหน้ากำลังเคาะ/ดูใบโทรเลขอยู่ — พิมพ์เตรียมรอไว้ได้เลย',
+        busyBtn: '⏳ รอคิวก่อนหน้าส่งเสร็จ...',
+        forceBtn: '⚡ ข้ามคิว / ส่งแทนทันที',
+        forceConfirm: 'คิวก่อนหน้าเดินออกไปแล้วใช่ไหม? ต้องการส่งข้อความของคุณแทนทันทีหรือไม่?',
+        forceResetConfirm: 'คิวก่อนหน้าเดินออกไปแล้วใช่ไหม? ต้องการรีเซ็ตหน้าจอเครื่องเคาะให้ว่างทันทีหรือไม่?',
         connErr: 'เชื่อมต่อบอร์ดไม่ได้ กรุณาเช็ก Wi-Fi',
         newOk: 'ล้างข้อมูลพร้อมสำหรับฉบับใหม่แล้ว',
         replayOk: 'กำลังทวนเสียงรหัสมอร์ส...',
@@ -348,7 +376,12 @@
         unlockBtn: '🔐 Staff Unlock',
         errEmpty: 'Please enter a message or tap a suggestion first',
         sending: 'Sending message to Telegraph display...',
-        sentOk: 'Sent! Now tap the red telegraph key to transmit',
+        sentOk: 'Sent! Tap the red telegraph key now (form cleared for privacy)',
+        busyBanner: '⏳ Previous visitor is still transmitting — you may type and wait',
+        busyBtn: '⏳ Waiting for previous visitor...',
+        forceBtn: '⚡ Skip / Force Send',
+        forceConfirm: 'Has the previous visitor left? Force-send your telegram now?',
+        forceResetConfirm: 'Has the previous visitor left? Reset the telegraph station now?',
         connErr: 'Cannot connect to board. Please check Wi-Fi',
         newOk: 'Cleared and ready for a new telegram',
         replayOk: 'Replaying Morse code audio...',
@@ -418,6 +451,30 @@
       }
     };
 
+    const btnSend = document.getElementById('btnSend');
+    const busyBox = document.getElementById('busyBox');
+    const busyText = document.getElementById('busyText');
+    const btnForceSend = document.getElementById('btnForceSend');
+    let boardBusy = false;
+
+    function applyBusyUI() {
+      busyBox.classList.toggle('show', boardBusy);
+      busyText.textContent = t('busyBanner');
+      btnForceSend.textContent = t('forceBtn');
+      btnSend.disabled = boardBusy;
+      btnSend.textContent = boardBusy ? t('busyBtn') : t('sendBtn');
+    }
+
+    function clearFormFields() {
+      elSender.value = '';
+      elReceiver.value = '';
+      elMsg.value = '';
+      renderChips();
+      if (document.activeElement && document.activeElement.tagName === 'INPUT') {
+        document.activeElement.blur();
+      }
+    }
+
     function applyLangUI() {
       document.getElementById('hdrTitle').textContent = t('title');
       document.getElementById('hdrSub').textContent = t('sub');
@@ -428,7 +485,6 @@
       elReceiver.placeholder = t('receiverPh');
       document.getElementById('lblMessage').textContent = t('msgLbl');
       elMsg.placeholder = t('msgPh');
-      document.getElementById('btnSend').textContent = t('sendBtn');
       document.getElementById('btnReplay').textContent = t('replayBtn');
       document.getElementById('btnQr').textContent = t('qrBtn');
       document.getElementById('btnNew').textContent = t('newBtn');
@@ -437,6 +493,7 @@
       const isFs = !!(document.fullscreenElement || document.webkitFullscreenElement);
       btnFull.textContent = isFs ? t('exitFull') : t('full');
       btnKioskLock.textContent = kioskLocked ? t('unlockBtn') : t('lockBtn');
+      applyBusyUI();
       renderChips();
     }
 
@@ -450,8 +507,10 @@
 
     let draftTimer = null;
     function syncDraftToBoard() {
+      if (boardBusy) return; // โหมดความลับแบบ A: ระหว่างคิวก่อนหน้ายังเคาะอยู่ ไม่ส่งข้อความขึ้นจอบอร์ด
       clearTimeout(draftTimer);
       draftTimer = setTimeout(async () => {
+        if (boardBusy) return;
         try {
           const body = new URLSearchParams({
             sender: elSender.value.trim(),
@@ -484,8 +543,12 @@
       elStatus.textContent = msg;
     }
 
-    document.getElementById('btnSend').onclick = async () => {
+    async function sendTelegram(force = false) {
       unlockAudio();
+      if (boardBusy && !force) {
+        setStatus(t('busyBanner'), 'err');
+        return;
+      }
       const m = elMsg.value.trim();
       if (!m) { setStatus(t('errEmpty'), 'err'); elMsg.focus(); return; }
       setStatus(t('sending'));
@@ -494,14 +557,38 @@
           sender: elSender.value.trim(),
           receiver: elReceiver.value.trim(),
           message: m,
-          lang: curLang
+          lang: curLang,
+          force: force ? '1' : '0'
         });
         const r = await fetch('/api/send', { method:'POST', body });
         const d = await r.json();
-        if (d.ok) setStatus(t('sentOk'), 'ok');
-        else setStatus(d.error || t('actErr'), 'err');
+        if (d.ok) {
+          // โหมดความลับแบบ A: ล้างช่องผู้ส่ง/ผู้รับ/ข้อความทันทีหลังส่ง เพื่อให้คิวถัดไปไม่เห็นข้อความ
+          clearFormFields();
+          boardBusy = true;
+          applyBusyUI();
+          setStatus(t('sentOk'), 'ok');
+        } else if (d.busy) {
+          boardBusy = true;
+          applyBusyUI();
+          setStatus(t('busyBanner'), 'err');
+        } else {
+          setStatus(d.error || t('actErr'), 'err');
+        }
       } catch (e) {
         setStatus(t('connErr'), 'err');
+      }
+    }
+
+    btnSend.onclick = () => sendTelegram(false);
+    btnForceSend.onclick = async () => {
+      const m = elMsg.value.trim();
+      if (m) {
+        if (!confirm(t('forceConfirm'))) return;
+        await sendTelegram(true);
+      } else {
+        if (!confirm(t('forceResetConfirm'))) return;
+        await doAct('new');
       }
     };
 
@@ -699,6 +786,12 @@
       try {
         const r = await fetch('/api/status');
         const d = await r.json();
+        const nextBusy = !!d.busy;
+        if (nextBusy !== boardBusy) {
+          boardBusy = nextBusy;
+          applyBusyUI();
+          if (!boardBusy) setStatus(t('ready'));
+        }
         if (typeof d.vol === 'number' && !volTimer) {
           renderVolUI(d.vol);
         }

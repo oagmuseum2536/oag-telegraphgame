@@ -16,6 +16,7 @@
 #include <HTTPClient.h>
 #include <Preferences.h>
 #include <LittleFS.h>
+#include <Update.h>
 #include <TFT_eSPI.h>
 #include <qrcode.h>
 #include <time.h>
@@ -1524,6 +1525,32 @@ void handleSerialCommands() {
   }
 }
 
+static constexpr const char* OTA_STAFF_PIN = "1234";
+static bool otaPinOk = false;
+static bool otaUploadOk = false;
+static String otaErrorMsg = "";
+static File otaSingleFile;
+static String otaSinglePath = "";
+static size_t otaSingleBytes = 0;
+
+bool isBoardBusy() {
+  return (currentScreen == SCREEN_KEYING || currentScreen == SCREEN_SLIP || currentScreen == SCREEN_QR);
+}
+
+bool checkOtaPin() {
+  return webServer.arg("pin") == OTA_STAFF_PIN;
+}
+
+void pauseAudioForOta() {
+  audioGate = false;
+  audioAutoStopSamples = 0;
+  if (audioTimer) timerStop(audioTimer);
+}
+
+void resumeAudioAfterOta() {
+  if (audioTimer) timerStart(audioTimer);
+}
+
 void setupWebRemote() {
   webServer.on("/", HTTP_GET, []() {
     if (fsReady && LittleFS.exists("/remote.html")) {
@@ -1537,6 +1564,11 @@ void setupWebRemote() {
 
   webServer.on("/api/draft", HTTP_POST, []() {
     recordActivity();
+    // โหมดความลับแบบ A: หากคิวก่อนหน้ายังเคาะ/ดูใบโทรเลข/สแกน QR อยู่ ห้ามทับข้อมูลที่กำลังใช้งาน
+    if (isBoardBusy()) {
+      webServer.send(200, "application/json", "{\"ok\":false,\"busy\":true}");
+      return;
+    }
     fields[FIELD_SENDER]   = webServer.arg("sender");   fields[FIELD_SENDER].trim();
     fields[FIELD_RECEIVER] = webServer.arg("receiver"); fields[FIELD_RECEIVER].trim();
     fields[FIELD_MESSAGE]  = webServer.arg("message");  fields[FIELD_MESSAGE].trim();
@@ -1554,6 +1586,11 @@ void setupWebRemote() {
 
   webServer.on("/api/send", HTTP_POST, []() {
     recordActivity();
+    bool forceSend = (webServer.arg("force") == "1");
+    if (isBoardBusy() && !forceSend) {
+      webServer.send(409, "application/json", "{\"ok\":false,\"busy\":true,\"error\":\"รอคิวก่อนหน้าส่งเสร็จก่อนครับ\"}");
+      return;
+    }
     String s = webServer.arg("sender");   s.trim();
     String r = webServer.arg("receiver"); r.trim();
     String m = webServer.arg("message");  m.trim();
@@ -1840,6 +1877,219 @@ void setupWebRemote() {
     }
   });
 
+  // ---------------- WEB OTA (ล็อกด้วย PIN: firmware.bin, littlefs.bin, และไฟล์เดี่ยว) ----------------
+  webServer.on("/update", HTTP_GET, []() {
+    if (fsReady && LittleFS.exists("/update.html")) {
+      File f = LittleFS.open("/update.html", "r");
+      webServer.streamFile(f, "text/html; charset=utf-8");
+      f.close();
+    } else {
+      webServer.send(404, "text/plain", "update.html not found");
+    }
+  });
+
+  webServer.on("/api/ota/info", HTTP_GET, []() {
+    webServer.sendHeader("Cache-Control", "no-store");
+    if (!checkOtaPin()) {
+      webServer.send(403, "application/json", "{\"ok\":false,\"error\":\"รหัส PIN ไม่ถูกต้อง\"}");
+      return;
+    }
+    String filesJson = "[";
+    if (fsReady) {
+      File root = LittleFS.open("/");
+      if (root) {
+        File entry = root.openNextFile();
+        int cnt = 0;
+        while (entry) {
+          if (!entry.isDirectory()) {
+            String nm = String(entry.name());
+            nm.replace("\"", "\\\"");
+            if (cnt > 0) filesJson += ",";
+            filesJson += "{\"name\":\"" + nm + "\",\"size\":" + String((unsigned long)entry.size()) + "}";
+            cnt++;
+          }
+          entry = root.openNextFile();
+        }
+        root.close();
+      }
+    }
+    filesJson += "]";
+    String json = "{\"ok\":true,\"sketchSize\":" + String((unsigned long)ESP.getSketchSize()) +
+                  ",\"freeSketch\":" + String((unsigned long)ESP.getFreeSketchSpace()) +
+                  ",\"fsTotal\":" + String((unsigned long)(fsReady ? LittleFS.totalBytes() : 0)) +
+                  ",\"fsUsed\":" + String((unsigned long)(fsReady ? LittleFS.usedBytes() : 0)) +
+                  ",\"files\":" + filesJson + "}";
+    webServer.send(200, "application/json", json);
+  });
+
+  // 1) อัปเดตเฟิร์มแวร์ firmware.bin (สล็อต OTA อัตโนมัติ)
+  webServer.on("/api/ota/firmware", HTTP_POST,
+    []() {
+      bool ok = (otaPinOk && otaUploadOk && !Update.hasError());
+      if (!otaPinOk) {
+        webServer.send(403, "application/json", "{\"ok\":false,\"error\":\"รหัส PIN ไม่ถูกต้อง\"}");
+        return;
+      }
+      if (ok) {
+        webServer.send(200, "application/json", "{\"ok\":true,\"reboot\":true}");
+        delay(500);
+        ESP.restart();
+      } else {
+        resumeAudioAfterOta();
+        String msg = otaErrorMsg.length() ? otaErrorMsg : String(Update.errorString());
+        msg.replace("\"", "\\\"");
+        webServer.send(500, "application/json", "{\"ok\":false,\"error\":\"" + msg + "\"}");
+      }
+    },
+    []() {
+      HTTPUpload& up = webServer.upload();
+      if (up.status == UPLOAD_FILE_START) {
+        otaPinOk = checkOtaPin();
+        otaUploadOk = false;
+        otaErrorMsg = "";
+        if (!otaPinOk) return;
+        pauseAudioForOta();
+        if (!Update.begin(UPDATE_SIZE_UNKNOWN, U_FLASH)) {
+          otaErrorMsg = Update.errorString();
+        } else {
+          otaUploadOk = true;
+        }
+      } else if (up.status == UPLOAD_FILE_WRITE && otaPinOk && otaUploadOk) {
+        if (Update.write(up.buf, up.currentSize) != up.currentSize) {
+          otaUploadOk = false;
+          otaErrorMsg = Update.errorString();
+        }
+      } else if (up.status == UPLOAD_FILE_END && otaPinOk && otaUploadOk) {
+        if (!Update.end(true)) {
+          otaUploadOk = false;
+          otaErrorMsg = Update.errorString();
+        }
+      } else if (up.status == UPLOAD_FILE_ABORTED && otaPinOk) {
+        Update.abort();
+        otaUploadOk = false;
+        otaErrorMsg = "Upload aborted";
+        resumeAudioAfterOta();
+      }
+    }
+  );
+
+  // 2) อัปเดต LittleFS ทั้งก้อน (littlefs.bin)
+  webServer.on("/api/ota/fs", HTTP_POST,
+    []() {
+      bool ok = (otaPinOk && otaUploadOk && !Update.hasError());
+      if (!otaPinOk) {
+        webServer.send(403, "application/json", "{\"ok\":false,\"error\":\"รหัส PIN ไม่ถูกต้อง\"}");
+        return;
+      }
+      if (ok) {
+        webServer.send(200, "application/json", "{\"ok\":true,\"reboot\":true}");
+        delay(500);
+        ESP.restart();
+      } else {
+        fsReady = LittleFS.begin(true);
+        resumeAudioAfterOta();
+        String msg = otaErrorMsg.length() ? otaErrorMsg : String(Update.errorString());
+        msg.replace("\"", "\\\"");
+        webServer.send(500, "application/json", "{\"ok\":false,\"error\":\"" + msg + "\"}");
+      }
+    },
+    []() {
+      HTTPUpload& up = webServer.upload();
+      if (up.status == UPLOAD_FILE_START) {
+        otaPinOk = checkOtaPin();
+        otaUploadOk = false;
+        otaErrorMsg = "";
+        if (!otaPinOk) return;
+        pauseAudioForOta();
+        if (fsReady) { LittleFS.end(); fsReady = false; }
+        if (!Update.begin(UPDATE_SIZE_UNKNOWN, U_SPIFFS)) {
+          otaErrorMsg = Update.errorString();
+        } else {
+          otaUploadOk = true;
+        }
+      } else if (up.status == UPLOAD_FILE_WRITE && otaPinOk && otaUploadOk) {
+        if (Update.write(up.buf, up.currentSize) != up.currentSize) {
+          otaUploadOk = false;
+          otaErrorMsg = Update.errorString();
+        }
+      } else if (up.status == UPLOAD_FILE_END && otaPinOk && otaUploadOk) {
+        if (!Update.end(true)) {
+          otaUploadOk = false;
+          otaErrorMsg = Update.errorString();
+        }
+      } else if (up.status == UPLOAD_FILE_ABORTED && otaPinOk) {
+        Update.abort();
+        otaUploadOk = false;
+        otaErrorMsg = "Upload aborted";
+        fsReady = LittleFS.begin(true);
+        resumeAudioAfterOta();
+      }
+    }
+  );
+
+  // 3) อัปเดตไฟล์หน้าเว็บ/ฟอนต์รายไฟล์ใน LittleFS (ไม่ลบ /telegraph_log.csv!)
+  webServer.on("/api/ota/file", HTTP_POST,
+    []() {
+      if (!otaPinOk) {
+        webServer.send(403, "application/json", "{\"ok\":false,\"error\":\"รหัส PIN ไม่ถูกต้อง\"}");
+        return;
+      }
+      if (otaUploadOk) {
+        String p = otaSinglePath; p.replace("\"", "\\\"");
+        webServer.send(200, "application/json",
+                       "{\"ok\":true,\"path\":\"" + p + "\",\"bytes\":" + String((unsigned long)otaSingleBytes) + "}");
+      } else {
+        String msg = otaErrorMsg.length() ? otaErrorMsg : String("บันทึกไฟล์ไม่สำเร็จ");
+        msg.replace("\"", "\\\"");
+        webServer.send(500, "application/json", "{\"ok\":false,\"error\":\"" + msg + "\"}");
+      }
+    },
+    []() {
+      HTTPUpload& up = webServer.upload();
+      if (up.status == UPLOAD_FILE_START) {
+        otaPinOk = checkOtaPin();
+        otaUploadOk = false;
+        otaErrorMsg = "";
+        otaSingleBytes = 0;
+        otaSinglePath = "";
+        if (!otaPinOk) return;
+        if (!fsReady) { otaErrorMsg = "LittleFS not ready"; return; }
+        String fname = up.filename;
+        int sl = fname.lastIndexOf('/');
+        if (sl >= 0) fname = fname.substring(sl + 1);
+        int bsl = fname.lastIndexOf('\\');
+        if (bsl >= 0) fname = fname.substring(bsl + 1);
+        fname.trim();
+        if (fname.length() == 0 || fname.indexOf("..") >= 0) {
+          otaErrorMsg = "ชื่อไฟล์ไม่ถูกต้อง";
+          return;
+        }
+        otaSinglePath = "/" + fname;
+        otaSingleFile = LittleFS.open(otaSinglePath, "w");
+        if (!otaSingleFile) {
+          otaErrorMsg = "เปิดไฟล์สำหรับเขียนไม่ได้";
+          return;
+        }
+        otaUploadOk = true;
+      } else if (up.status == UPLOAD_FILE_WRITE && otaPinOk && otaUploadOk) {
+        if (otaSingleFile) {
+          size_t w = otaSingleFile.write(up.buf, up.currentSize);
+          otaSingleBytes += w;
+          if (w != up.currentSize) {
+            otaUploadOk = false;
+            otaErrorMsg = "พื้นที่ LittleFS อาจเต็ม";
+          }
+        }
+      } else if (up.status == UPLOAD_FILE_END && otaPinOk) {
+        if (otaSingleFile) otaSingleFile.close();
+      } else if (up.status == UPLOAD_FILE_ABORTED && otaPinOk) {
+        if (otaSingleFile) otaSingleFile.close();
+        otaUploadOk = false;
+        otaErrorMsg = "Upload aborted";
+      }
+    }
+  );
+
   webServer.on("/api/status", HTTP_GET, []() {
     auto jEsc = [](String s) {
       s.replace("\\", "\\\\");
@@ -1849,7 +2099,9 @@ void setupWebRemote() {
       return s;
     };
     bool hasSlip = (currentScreen == SCREEN_SLIP || currentScreen == SCREEN_QR);
+    bool busy = isBoardBusy();
     String json = "{\"screen\":" + String((int)currentScreen) +
+                  ",\"busy\":" + String(busy ? "true" : "false") +
                   ",\"hasSlip\":" + String(hasSlip ? "true" : "false") +
                   ",\"replayId\":" + String(replayCounter) +
                   ",\"vol\":" + String(speakerVolume) +

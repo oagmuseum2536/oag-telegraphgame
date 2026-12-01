@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+  <title>อัปเดตระบบไร้สาย (Web OTA) • พิพิธภัณฑ์อัยการไทย</title>
+  <style>
+    :root { --bg:#0d1016; --card:#161b26; --gold:#d4af37; --txt:#f3f4f6; --muted:#9ca3af; }
+    * { box-sizing:border-box; }
+    body {
+      margin:0; min-height:100vh; background:var(--bg); color:var(--txt);
+      font-family: system-ui, -apple-system, "Segoe UI", Tahoma, sans-serif;
+      display:flex; justify-content:center; padding:16px;
+    }
+    .wrap { width:100%; max-width:500px; display:flex; flex-direction:column; gap:14px; }
+    .hdr {
+      text-align:center; padding:14px; border-radius:14px;
+      background:linear-gradient(145deg, #1a2030, #11151f);
+      border:1px solid rgba(212,175,55,.4);
+    }
+    .hdr h1 { margin:0; font-size:18px; color:var(--gold); }
+    .hdr p { margin:4px 0 0; font-size:12px; color:var(--muted); }
+    .card {
+      background:var(--card); border:1px solid rgba(255,255,255,.1);
+      border-radius:14px; padding:16px; display:flex; flex-direction:column; gap:10px;
+    }
+    .card h2 { margin:0; font-size:15px; color:var(--gold); }
+    .desc { font-size:12px; color:#cbd5e1; line-height:1.45; margin:0; }
+    .warn {
+      font-size:12px; color:#fca5a5; background:rgba(239,68,68,.12);
+      border:1px solid rgba(239,68,68,.35); border-radius:8px; padding:8px 10px;
+    }
+    .pin-dots {
+      font-size:28px; letter-spacing:12px; height:36px; text-align:center; color:var(--gold);
+    }
+    .pin-err { color:#fca5a5; font-size:12px; text-align:center; min-height:16px; }
+    .pin-pad { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
+    .pin-key {
+      padding:13px 0; border-radius:10px; border:1px solid rgba(255,255,255,.14);
+      background:#0e121b; color:#fff; font-size:18px; font-weight:700; cursor:pointer;
+    }
+    .pin-key:active { background:var(--gold); color:#111; }
+    .stats { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+    .stat-box {
+      background:#0e121b; border:1px solid rgba(255,255,255,.1);
+      border-radius:10px; padding:9px; text-align:center;
+    }
+    .stat-num { font-size:15px; font-weight:800; color:var(--gold); }
+    .stat-lbl { font-size:11px; color:var(--muted); margin-top:2px; }
+    .file-list {
+      display:flex; flex-wrap:wrap; gap:6px; font-size:11px; color:#cbd5e1;
+    }
+    .file-tag {
+      background:#0e121b; border:1px solid rgba(255,255,255,.1);
+      border-radius:999px; padding:3px 9px;
+    }
+    input[type="file"] {
+      width:100%; padding:10px; border-radius:10px; font-size:13px;
+      background:#0e121b; color:#e5e7eb; border:1px dashed rgba(212,175,55,.45);
+    }
+    .btn-main {
+      width:100%; padding:12px; border:none; border-radius:10px; font-size:14px;
+      font-weight:800; cursor:pointer; color:#111;
+      background:linear-gradient(135deg, #ecc962, #b88b1e);
+    }
+    .btn-main:disabled { opacity:.5; cursor:not-allowed; }
+    .btn-sub {
+      width:100%; padding:11px; border-radius:10px;
+      background:#1f2636; color:#f3f4f6; border:1px solid rgba(212,175,55,.4);
+      font-size:14px; font-weight:700; cursor:pointer;
+    }
+    .btn-danger {
+      width:100%; padding:11px; border-radius:10px;
+      background:rgba(239,68,68,.16); color:#fca5a5; border:1px solid rgba(239,68,68,.45);
+      font-size:14px; font-weight:700; cursor:pointer;
+    }
+    .prog-wrap {
+      display:none; width:100%; height:10px; border-radius:999px;
+      background:#0e121b; overflow:hidden; border:1px solid rgba(255,255,255,.12);
+    }
+    .prog-wrap.show { display:block; }
+    .prog-bar {
+      height:100%; width:0%; background:linear-gradient(90deg, #d4af37, #22c55e);
+      transition: width .12s;
+    }
+    .status {
+      text-align:center; font-size:13px; padding:10px; border-radius:10px;
+      background:#111622; color:#cbd5e1; border:1px solid rgba(255,255,255,.08);
+    }
+    .status.ok { border-color:#22c55e; color:#86efac; }
+    .status.err { border-color:#ef4444; color:#fca5a5; }
+    .hidden { display:none !important; }
+    a.back { text-align:center; color:var(--muted); font-size:13px; text-decoration:none; padding:4px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="hdr">
+      <h1>⚡ อัปเดตระบบไร้สาย (Web OTA)</h1>
+      <p>อัปเดตเฟิร์มแวร์และไฟล์หน้าเว็บผ่าน Wi-Fi โดยไม่ต้องเสียบสาย USB</p>
+    </div>
+
+    <!-- PIN Gate -->
+    <div id="pinCard" class="card">
+      <h2 style="text-align:center;">🔐 กรอกรหัส PIN เจ้าหน้าที่ (4 หลัก)</h2>
+      <div id="pinDots" class="pin-dots"></div>
+      <div id="pinErr" class="pin-err"></div>
+      <div class="pin-pad">
+        <button class="pin-key" type="button" onclick="pinPress('1')">1</button>
+        <button class="pin-key" type="button" onclick="pinPress('2')">2</button>
+        <button class="pin-key" type="button" onclick="pinPress('3')">3</button>
+        <button class="pin-key" type="button" onclick="pinPress('4')">4</button>
+        <button class="pin-key" type="button" onclick="pinPress('5')">5</button>
+        <button class="pin-key" type="button" onclick="pinPress('6')">6</button>
+        <button class="pin-key" type="button" onclick="pinPress('7')">7</button>
+        <button class="pin-key" type="button" onclick="pinPress('8')">8</button>
+        <button class="pin-key" type="button" onclick="pinPress('9')">9</button>
+        <button class="pin-key" type="button" onclick="pinClear()">ล้าง</button>
+        <button class="pin-key" type="button" onclick="pinPress('0')">0</button>
+        <button class="pin-key" type="button" onclick="pinBack()">⌫</button>
+      </div>
+    </div>
+
+    <!-- OTA Main Panel -->
+    <div id="otaPanel" class="hidden" style="display:flex; flex-direction:column; gap:14px;">
+      <div class="card">
+        <h2>สถานะหน่วยความจำบอร์ด ESP32</h2>
+        <div class="stats">
+          <div class="stat-box">
+            <div id="stSketch" class="stat-num">-</div>
+            <div class="stat-lbl">ขนาดเฟิร์มแวร์ / สล็อต OTA</div>
+          </div>
+          <div class="stat-box">
+            <div id="stFs" class="stat-num">-</div>
+            <div class="stat-lbl">พื้นที่ LittleFS ที่ใช้</div>
+          </div>
+        </div>
+        <div id="fileList" class="file-list"></div>
+      </div>
+
+      <div id="statusBox" class="status">พร้อมอัปเดตระบบไร้สาย</div>
+      <div id="progWrap" class="prog-wrap"><div id="progBar" class="prog-bar"></div></div>
+
+      <!-- 1. Single File Upload (Keeps CSV!) -->
+      <div class="card">
+        <h2>1. อัปเดตไฟล์หน้าเว็บ / ฟอนต์รายไฟล์ (แนะนำ)</h2>
+        <p class="desc">เลือกไฟล์เช่น <b>remote.html</b>, <b>logs.html</b>, <b>wall.html</b>, <b>slip.html</b> เพื่ออัปเดตทับทันทีโดย <b>ไม่ลบประวัติ /telegraph_log.csv</b> และไม่ต้องรีสตาร์ตบอร์ด</p>
+        <input id="fileSingle" type="file" accept=".html,.htm,.css,.js,.ttf,.vlw" />
+        <button id="btnUploadSingle" class="btn-main" type="button">📤 อัปโหลดไฟล์เดี่ยว (เก็บประวัติเดิมไว้)</button>
+      </div>
+
+      <!-- 2. Firmware OTA -->
+      <div class="card">
+        <h2>2. อัปเดตเฟิร์มแวร์หลัก (firmware.bin)</h2>
+        <p class="desc">เลือกไฟล์ <b>firmware.bin</b> จากโฟลเดอร์บิลด์ (<code>C:\pio_build\oag_telegraph\cyd_ili9341\firmware.bin</code>) บอร์ดจะเขียนลงสล็อตสำรองแล้วรีสตาร์ตอัตโนมัติ (ประวัติเดิมไม่หาย)</p>
+        <input id="fileFw" type="file" accept=".bin" />
+        <button id="btnUploadFw" class="btn-sub" type="button">⚡ อัปเดต Firmware (.bin)</button>
+      </div>
+
+      <!-- 3. Full LittleFS OTA -->
+      <div class="card">
+        <h2>3. อัปเดต LittleFS ทั้งก้อน (littlefs.bin)</h2>
+        <div class="warn">⚠️ คำเตือน: การแฟลช <b>littlefs.bin</b> ทั้งก้อนจะเขียนทับไฟล์ทั้งหมดรวมถึง <b>/telegraph_log.csv</b> (แนะนำให้โหลด CSV สำรองจากหน้า /logs ก่อน)</div>
+        <input id="fileFs" type="file" accept=".bin" />
+        <button id="btnUploadFs" class="btn-danger" type="button">📦 แฟลช LittleFS ทั้งก้อน (.bin)</button>
+      </div>
+    </div>
+
+    <a class="back" href="/">← กลับหน้าพิมพ์ข้อความโทรเลข</a>
+  </div>
+
+  <script>
+    let pin = '';
+    const pinCard = document.getElementById('pinCard');
+    const otaPanel = document.getElementById('otaPanel');
+    const pinDots = document.getElementById('pinDots');
+    const pinErr = document.getElementById('pinErr');
+    const elStatus = document.getElementById('statusBox');
+    const progWrap = document.getElementById('progWrap');
+    const progBar = document.getElementById('progBar');
+
+    function setStatus(msg, cls = '') {
+      elStatus.className = 'status ' + cls;
+      elStatus.textContent = msg;
+    }
+
+    function fmtKB(b) { return (b / 1024).toFixed(0) + ' KB'; }
+
+    function pinClear() { pin = ''; pinDots.textContent = ''; pinErr.textContent = ''; }
+    function pinBack() { pin = pin.slice(0, -1); pinDots.textContent = '•'.repeat(pin.length); pinErr.textContent = ''; }
+    async function pinPress(d) {
+      if (pin.length >= 4) return;
+      pin += d;
+      pinDots.textContent = '•'.repeat(pin.length);
+      if (pin.length === 4) {
+        await verifyAndLoad();
+      }
+    }
+
+    async function verifyAndLoad() {
+      pinErr.textContent = 'กำลังตรวจสอบรหัส PIN...';
+      try {
+        const r = await fetch('/api/ota/info?pin=' + encodeURIComponent(pin), { cache: 'no-store' });
+        const d = await r.json();
+        if (!r.ok || !d.ok) {
+          pinErr.textContent = d.error || 'รหัส PIN ไม่ถูกต้อง';
+          setTimeout(() => { pin = ''; pinDots.textContent = ''; }, 400);
+          return;
+        }
+        pinCard.classList.add('hidden');
+        otaPanel.classList.remove('hidden');
+        renderInfo(d);
+      } catch (e) {
+        pinErr.textContent = 'เชื่อมต่อบอร์ดไม่ได้';
+      }
+    }
+
+    function renderInfo(d) {
+      document.getElementById('stSketch').textContent = `${fmtKB(d.sketchSize)} / ${fmtKB(d.freeSketch)}`;
+      document.getElementById('stFs').textContent = `${fmtKB(d.fsUsed)} / ${fmtKB(d.fsTotal)}`;
+      const box = document.getElementById('fileList');
+      box.innerHTML = '';
+      (d.files || []).forEach(f => {
+        const s = document.createElement('span');
+        s.className = 'file-tag';
+        s.textContent = `${f.name} (${(f.size / 1024).toFixed(1)} KB)`;
+        box.appendChild(s);
+      });
+    }
+
+    function uploadFile(endpoint, file, label, willReboot) {
+      if (!file) { setStatus('กรุณาเลือกไฟล์ก่อนครับ', 'err'); return; }
+      const btns = document.querySelectorAll('#otaPanel button');
+      btns.forEach(b => b.disabled = true);
+      progWrap.classList.add('show');
+      progBar.style.width = '0%';
+      setStatus(`กำลังอัปโหลด ${label} (${file.name})... 0%`);
+
+      const fd = new FormData();
+      fd.append('file', file, file.name);
+      const xhr = new XMLHttpRequest();
+      xhr.open('POST', `${endpoint}?pin=${encodeURIComponent(pin)}`);
+
+      xhr.upload.onprogress = (e) => {
+        if (e.lengthComputable) {
+          const pct = Math.round((e.loaded / e.total) * 100);
+          progBar.style.width = pct + '%';
+          setStatus(`กำลังอัปโหลด ${label}... ${pct}%`);
+        }
+      };
+
+      xhr.onload = async () => {
+        btns.forEach(b => b.disabled = false);
+        try {
+          const d = JSON.parse(xhr.responseText || '{}');
+          if (xhr.status === 200 && d.ok) {
+            progBar.style.width = '100%';
+            if (willReboot) {
+              setStatus(`อัปเดต ${label} สำเร็จ! บอร์ดกำลังรีสตาร์ต (~8 วินาที)...`, 'ok');
+              setTimeout(() => location.reload(), 8500);
+            } else {
+              setStatus(`อัปโหลด ${d.path} (${(d.bytes / 1024).toFixed(1)} KB) เรียบร้อย! ใช้งานได้ทันที`, 'ok');
+              const r = await fetch('/api/ota/info?pin=' + encodeURIComponent(pin), { cache: 'no-store' });
+              if (r.ok) renderInfo(await r.json());
+            }
+          } else {
+            setStatus('อัปเดตไม่สำเร็จ: ' + (d.error || xhr.statusText), 'err');
+          }
+        } catch (_) {
+          setStatus('ตอบกลับจากบอร์ดผิดพลาด (' + xhr.status + ')', 'err');
+        }
+      };
+
+      xhr.onerror = () => {
+        btns.forEach(b => b.disabled = false);
+        setStatus('การเชื่อมต่อขาดหายระหว่างอัปโหลด', 'err');
+      };
+
+      xhr.send(fd);
+    }
+
+    document.getElementById('btnUploadSingle').onclick = () => {
+      const f = document.getElementById('fileSingle').files[0];
+      uploadFile('/api/ota/file', f, 'ไฟล์หน้าเว็บ', false);
+    };
+
+    document.getElementById('btnUploadFw').onclick = () => {
+      const f = document.getElementById('fileFw').files[0];
+      if (!f) { setStatus('กรุณาเลือกไฟล์ firmware.bin ก่อนครับ', 'err'); return; }
+      if (!confirm(`ยืนยันอัปเดตเฟิร์มแวร์ด้วยไฟล์ "${f.name}"? บอร์ดจะรีสตาร์ตหลังเสร็จ`)) return;
+      uploadFile('/api/ota/firmware', f, 'Firmware', true);
+    };
+
+    document.getElementById('btnUploadFs').onclick = () => {
+      const f = document.getElementById('fileFs').files[0];
+      if (!f) { setStatus('กรุณาเลือกไฟล์ littlefs.bin ก่อนครับ', 'err'); return; }
+      if (!confirm(`คำเตือน: แฟลช "${f.name}" จะล้างประวัติ /telegraph_log.csv ทั้งหมด ยืนยันหรือไม่?`)) return;
+      uploadFile('/api/ota/fs', f, 'LittleFS', true);
+    };
+  </script>
+</body>
+</html>
