@@ -170,6 +170,23 @@
 
     (async () => {
       const p = new URLSearchParams(window.location.search);
+      if (p.has('b')) {
+        try {
+          let b64 = (p.get('b') || '').replace(/-/g, '+').replace(/_/g, '/');
+          while (b64.length % 4) b64 += '=';
+          const bin = atob(b64);
+          const bytes = new Uint8Array(bin.length);
+          for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+          const parts = new TextDecoder('utf-8').decode(bytes).split('|');
+          if (parts[0]) p.set('n', parts[0]);
+          if (parts[1]) p.set('ts', parts[1]);
+          if (parts[2]) p.set('f', parts[2]);
+          if (parts[3]) p.set('t', parts[3]);
+          if (parts[4]) p.set('m', parts[4]);
+          if (parts[5]) p.set('sig', parts[5]);
+          if (parts[6]) p.set('lang', parts[6]);
+        } catch (_) {}
+      }
       const lang = (p.get('lang') === 'en') ? 'en' : 'th';
       const ts = parseInt(p.get('ts') || '0', 10);
       const dt = ts > 0 ? new Date(ts * 1000) : new Date();

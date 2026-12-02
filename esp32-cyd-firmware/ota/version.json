@@ -1,1 +1,1 @@
-{"version":"2026.12.02-soft1","notes":"Pure 100% smooth 700Hz sine tone with 8ms soft envelope while keeping full DAC volume range"}
+{"version":"2026.12.02-qr1","notes":"Fix QR scan overflow with compact Base64URL (?b=), quiet zone, and QR history popup in /logs"}

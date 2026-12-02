@@ -456,7 +456,7 @@ void saveBackupLog(const SlipRecord& rec) {
       if (isNew) {
         const uint8_t bom[3] = { 0xEF, 0xBB, 0xBF };
         f.write(bom, 3);
-        f.println("epoch,serial,date_rs,thai_time,sender,receiver,message,officer");
+        f.println("epoch,serial,date_rs,thai_time,sender,receiver,message,officer,qr_url");
       }
       f.print((unsigned long)rec.epoch); f.print(",");
       f.print(csvEscape(rec.serialThai)); f.print(",");
@@ -465,7 +465,8 @@ void saveBackupLog(const SlipRecord& rec) {
       f.print(csvEscape(rec.sender)); f.print(",");
       f.print(csvEscape(rec.receiver)); f.print(",");
       f.print(csvEscape(rec.message)); f.print(",");
-      f.println(csvEscape(rec.officerName));
+      f.print(csvEscape(rec.officerName)); f.print(",");
+      f.println(csvEscape(rec.qrUrl));
       f.close();
     }
   }
@@ -1081,6 +1082,25 @@ void drawKeyingScreen() {
   tft.drawString("ดูใบโทรเลข", 266, 218);
 }
 
+// เข้ารหัส Base64URL (ไม่มี padding =) ช่วยย่อ URL ภาษาไทยให้สั้นลงกว่า 2 เท่า สแกน QR ติดทันที!
+String base64UrlEncode(const String& input) {
+  static const char B64[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+  const uint8_t* data = (const uint8_t*)input.c_str();
+  size_t len = input.length();
+  String out;
+  out.reserve(((len + 2) / 3) * 4);
+  for (size_t i = 0; i < len; i += 3) {
+    uint32_t v = ((uint32_t)data[i]) << 16;
+    if (i + 1 < len) v |= ((uint32_t)data[i + 1]) << 8;
+    if (i + 2 < len) v |= (uint32_t)data[i + 2];
+    out += B64[(v >> 18) & 0x3F];
+    out += B64[(v >> 12) & 0x3F];
+    if (i + 1 < len) out += B64[(v >> 6) & 0x3F];
+    if (i + 2 < len) out += B64[v & 0x3F];
+  }
+  return out;
+}
+
 void buildCurrentSlipRecord() {
   int y, mo, d, h, mi;
   time_t ep;
@@ -1110,14 +1130,17 @@ void buildCurrentSlipRecord() {
   if (baseUrl.length() < 8 || baseUrl.indexOf("YOUR_GITHUB_USER") >= 0) {
     baseUrl = remoteUrl + "/slip";
   }
-  lastSlip.qrUrl = baseUrl +
-    "?slip=1&n=" + String(seq) +
-    (ep > 0 ? ("&ts=" + String((unsigned long)ep)) : "") +
-    "&f=" + urlEncodeUTF8(lastSlip.sender) +
-    "&t=" + urlEncodeUTF8(lastSlip.receiver) +
-    "&m=" + urlEncodeUTF8(lastSlip.message) +
-    "&sig=" + urlEncodeUTF8(lastSlip.officerName) +
-    (currentLang == "en" ? "&lang=en" : "");
+  // บีบอัดข้อมูลด้วย Base64URL (?b=...) ทำให้ QR เล็กลงกว่า 2 เท่าและไม่ล้น Buffer แน่นอน
+  auto cleanPipe = [](String s) { s.replace("|", " "); return s; };
+  String fShort = fields[FIELD_SENDER].length() ? cleanPipe(lastSlip.sender) : "";
+  String tShort = fields[FIELD_RECEIVER].length() ? cleanPipe(lastSlip.receiver) : "";
+  String mShort = cleanPipe(lastSlip.message);
+  String oShort = cleanPipe(lastSlip.officerName);
+  String lShort = (currentLang == "en") ? "en" : "";
+  String packed = String(seq) + "|" +
+                  (ep > 0 ? String((unsigned long)ep) : "") + "|" +
+                  fShort + "|" + tShort + "|" + mShort + "|" + oShort + "|" + lShort;
+  lastSlip.qrUrl = baseUrl + "?b=" + base64UrlEncode(packed);
 }
 
 void drawSlipScreen(bool createNewRecord, bool autoReplay) {
@@ -1204,12 +1227,13 @@ void drawSlipScreen(bool createNewRecord, bool autoReplay) {
 void drawQrScreen() {
   tft.fillScreen(COL_BG);
 
-  uint8_t ver = 5;
+  // ตารางความจุจริงของ QR Code (Byte mode, ECC_LOW) เวอร์ชัน 4..20 — ไม่มีวันล้น Buffer!
+  static const uint16_t QR_CAP_LOW[] = {
+    0, 17, 32, 53, 78, 106, 134, 154, 192, 230, 271, 321, 367, 425, 458, 520, 586, 644, 718, 792, 858
+  };
   int len = lastSlip.qrUrl.length();
-  if (len > 84)  ver = 7;
-  if (len > 122) ver = 9;
-  if (len > 170) ver = 11;
-  if (len > 213) ver = 13;
+  uint8_t ver = 4;
+  while (ver < 20 && len > (int)QR_CAP_LOW[ver]) ver++;
 
   QRCode qrcode;
   uint8_t* qrData = (uint8_t*)malloc(qrcode_getBufferSize(ver));
@@ -1223,11 +1247,12 @@ void drawQrScreen() {
 
   qrcode_initText(&qrcode, qrData, ver, ECC_LOW, lastSlip.qrUrl.c_str());
 
-  // ฝั่งซ้าย 75% (พื้นที่ 240x240) — ขยาย QR ให้ใหญ่เต็มความสูงจอ
-  int pad = 6;
-  int maxBox = 232;
-  int scale = max(2, (maxBox - pad * 2) / qrcode.size);
+  // ฝั่งซ้าย 75% (พื้นที่ 240x240) — เว้นขอบขาว Quiet Zone ให้กว้างพอเพื่อให้กล้องมือถือสแกนติดทันที
+  int maxBox = 236;
+  int minPad = 10;
+  int scale = max(2, (maxBox - minPad * 2) / qrcode.size);
   int qrPx = qrcode.size * scale;
+  int pad = max(8, min(14, (maxBox - qrPx) / 2));
   int boxW = qrPx + pad * 2;
   int startX = (240 - boxW) / 2;
   int startY = (240 - boxW) / 2;
@@ -1976,6 +2001,13 @@ void setupWebRemote() {
       f.close();
     } else webServer.send(404, "text/plain", "font not found");
   });
+  webServer.on("/qrcode.min.js", HTTP_GET, []() {
+    if (fsReady && LittleFS.exists("/qrcode.min.js")) {
+      File f = LittleFS.open("/qrcode.min.js", "r");
+      webServer.streamFile(f, "application/javascript; charset=utf-8");
+      f.close();
+    } else webServer.send(404, "text/plain", "qrcode.min.js not found");
+  });
 
   // รับการเคาะรหัสมอร์สจากปุ่มบนมือถือ (ใช้แทนปุ่ม EB2F-11M ได้ทันที)
   webServer.on("/api/key", HTTP_POST, []() {
@@ -2119,7 +2151,7 @@ void setupWebRemote() {
       }
       static const char* WEB_FILES[] = {
         "remote.html", "logs.html", "wall.html", "slip.html",
-        "officers.html", "wifi.html", "update.html"
+        "officers.html", "wifi.html", "update.html", "qrcode.min.js"
       };
       int updated = 0;
       size_t totalBytes = 0;

@@ -1263,10 +1263,28 @@
     }
 
     // =========================================================================
-    // 5. CHECK IF OPENED IN QR VIEWER MODE (?slip=1&...)
-    // รองรับทั้งรูปแบบเต็ม (no,from,to,msg,morse,date,time,rs) และรูปแบบย่อจาก ESP32 (n,ts,f,t,m)
+    // 5. CHECK IF OPENED IN QR VIEWER MODE (?b=<base64url> หรือ ?slip=1&...)
+    // รองรับทั้งรูปแบบย่อ Base64URL (?b=...), รูปแบบย่อ (n,ts,f,t,m) และรูปแบบเต็ม
     // =========================================================================
     const params = new URLSearchParams(window.location.search);
+    if (params.has('b')) {
+      try {
+        let b64 = (params.get('b') || '').replace(/-/g, '+').replace(/_/g, '/');
+        while (b64.length % 4) b64 += '=';
+        const bin = atob(b64);
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        const parts = new TextDecoder('utf-8').decode(bytes).split('|');
+        params.set('slip', '1');
+        if (parts[0]) params.set('n', parts[0]);
+        if (parts[1]) params.set('ts', parts[1]);
+        if (parts[2]) params.set('f', parts[2]);
+        if (parts[3]) params.set('t', parts[3]);
+        if (parts[4]) params.set('m', parts[4]);
+        if (parts[5]) params.set('sig', parts[5]);
+        if (parts[6]) params.set('lang', parts[6]);
+      } catch (_) {}
+    }
     if (params.get('slip') === '1') {
       document.body.classList.add('qr-viewer-mode');
       const lang = (params.get('lang') === 'en') ? 'en' : 'th';

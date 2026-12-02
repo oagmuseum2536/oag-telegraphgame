@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
   <title>ประวัติใบโทรเลข • พิพิธภัณฑ์อัยการไทย</title>
+  <script src="/qrcode.min.js"></script>
   <style>
     :root { --bg:#0d1016; --card:#161b26; --gold:#d4af37; --txt:#f3f4f6; --muted:#9ca3af; }
     * { box-sizing:border-box; }
@@ -64,14 +65,37 @@
       display:flex; flex-wrap:wrap; gap:6px 12px; font-size:12px; color:#cbd5e1;
     }
     .log-actions {
-      display:grid; grid-template-columns:1fr auto; gap:8px; margin-top:4px;
+      display:grid; grid-template-columns:1fr auto auto; gap:8px; margin-top:4px;
     }
     .btn-png {
       display:inline-flex; align-items:center; justify-content:center;
-      padding:9px 12px; border-radius:9px; border:none;
+      padding:9px 10px; border-radius:9px; border:none;
       background:linear-gradient(135deg, #ecc962, #b88b1e); color:#111;
       font-size:13px; font-weight:800; text-decoration:none; cursor:pointer;
     }
+    .btn-qr {
+      padding:9px 12px; border-radius:9px;
+      background:#1f2636; color:var(--gold);
+      border:1px solid rgba(212,175,55,.45); font-size:13px; font-weight:700; cursor:pointer;
+    }
+    .qr-modal {
+      position:fixed; inset:0; background:rgba(0,0,0,.8); display:none;
+      align-items:center; justify-content:center; padding:18px; z-index:99;
+    }
+    .qr-modal.open { display:flex; }
+    .qr-box {
+      width:100%; max-width:340px; background:var(--card);
+      border:1px solid rgba(212,175,55,.5); border-radius:16px;
+      padding:18px; display:flex; flex-direction:column; align-items:center; gap:12px;
+      text-align:center;
+    }
+    .qr-box h3 { margin:0; font-size:16px; color:var(--gold); }
+    .qr-sub { font-size:12px; color:#cbd5e1; margin:0; word-break:break-word; }
+    .qr-frame {
+      background:#fff; padding:14px; border-radius:12px;
+      display:inline-flex; align-items:center; justify-content:center;
+    }
+    .qr-modal-btns { display:grid; grid-template-columns:1fr 1fr; gap:8px; width:100%; }
     .btn-del {
       padding:9px 14px; border-radius:9px;
       background:rgba(239,68,68,.15); color:#fca5a5;
@@ -158,6 +182,18 @@
     <a class="back" href="/">← กลับหน้าพิมพ์ข้อความโทรเลข</a>
   </div>
 
+  <div id="qrModal" class="qr-modal" onclick="if(event.target===this)closeQrModal()">
+    <div class="qr-box">
+      <h3 id="qrModalTitle">QR Code ใบโทรเลข</h3>
+      <p id="qrModalSub" class="qr-sub"></p>
+      <div id="qrCanvasBox" class="qr-frame"></div>
+      <div class="qr-modal-btns">
+        <button id="btnCopyQr" class="btn-qr" type="button">📋 คัดลอกลิงก์</button>
+        <button class="btn-png" type="button" onclick="closeQrModal()">ปิดหน้าต่าง</button>
+      </div>
+    </div>
+  </div>
+
   <script>
     let allRows = [];
     const elList = document.getElementById('logList');
@@ -209,11 +245,68 @@
           sender: c[4] || 'ไม่ระบุ',
           receiver: c[5] || 'ไม่ระบุ',
           message: c[6] || '',
-          officer: c[7] || ''
+          officer: c[7] || '',
+          qrUrl: c[8] || ''
         });
       }
       return rows;
     }
+
+    let savedQrBase = '';
+    let activeQrUrl = '';
+
+    function encodeBase64UrlUTF8(str) {
+      const bytes = new TextEncoder().encode(str);
+      let bin = '';
+      for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+      return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    }
+
+    function buildQrUrl(item) {
+      if (item.qrUrl && item.qrUrl.startsWith('http')) return item.qrUrl;
+      const base = (savedQrBase && savedQrBase.length > 8 && !savedQrBase.includes('YOUR_GITHUB_USER'))
+        ? savedQrBase
+        : (window.location.origin + '/slip');
+      const clean = (s) => (s || '').replace(/\|/g, ' ');
+      const f = (item.sender === 'ไม่ระบุ' || item.sender === 'Anonymous') ? '' : clean(item.sender);
+      const t = (item.receiver === 'ไม่ระบุ' || item.receiver === 'Anonymous') ? '' : clean(item.receiver);
+      const packed = `${item.rowIdx + 1}|${item.epoch > 0 ? item.epoch : ''}|${f}|${t}|${clean(item.message)}|${clean(item.officer)}|`;
+      return base + '?b=' + encodeBase64UrlUTF8(packed);
+    }
+
+    function openQrModal(item) {
+      activeQrUrl = buildQrUrl(item);
+      document.getElementById('qrModalTitle').textContent = item.serial || 'QR Code ใบโทรเลข';
+      document.getElementById('qrModalSub').textContent = `"${item.message}" (${item.sender} → ${item.receiver})`;
+      const box = document.getElementById('qrCanvasBox');
+      box.innerHTML = '';
+      if (typeof QRCode !== 'undefined') {
+        new QRCode(box, {
+          text: activeQrUrl,
+          width: 230,
+          height: 230,
+          colorDark: '#000000',
+          colorLight: '#ffffff',
+          correctLevel: QRCode.CorrectLevel.L
+        });
+      } else {
+        box.textContent = activeQrUrl;
+      }
+      document.getElementById('qrModal').classList.add('open');
+    }
+
+    function closeQrModal() {
+      document.getElementById('qrModal').classList.remove('open');
+    }
+
+    document.getElementById('btnCopyQr').onclick = async () => {
+      try {
+        await navigator.clipboard.writeText(activeQrUrl);
+        setStatus('คัดลอกลิงก์ QR Code เรียบร้อยแล้ว!', 'ok');
+      } catch (_) {
+        prompt('คัดลอกลิงก์ QR Code:', activeQrUrl);
+      }
+    };
 
     function buildSlipUrl(item) {
       const p = new URLSearchParams();
@@ -283,7 +376,13 @@
         link.className = 'btn-png';
         link.href = buildSlipUrl(item);
         link.target = '_blank';
-        link.textContent = '💾 เปิด / โหลดใบ PNG';
+        link.textContent = '💾 เปิด PNG';
+
+        const qrBtn = document.createElement('button');
+        qrBtn.type = 'button';
+        qrBtn.className = 'btn-qr';
+        qrBtn.textContent = '📱 QR';
+        qrBtn.onclick = () => openQrModal(item);
 
         const del = document.createElement('button');
         del.type = 'button';
@@ -291,7 +390,7 @@
         del.textContent = '🗑 ลบ';
         del.onclick = () => deleteRow(item);
 
-        actions.append(link, del);
+        actions.append(link, qrBtn, del);
         card.append(top, msg, meta, actions);
         elList.appendChild(card);
       });
@@ -306,6 +405,7 @@
         ]);
         const csvText = await csvRes.text();
         const meta = await metaRes.json();
+        savedQrBase = meta.qrBase || '';
         allRows = parseCsv(csvText);
 
         // คำนวณยอดผู้เล่น วันนี้ / เดือนนี้ / ทั้งหมด จาก epoch
