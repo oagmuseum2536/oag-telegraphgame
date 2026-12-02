@@ -148,6 +148,26 @@
       align-items:center; gap:10px; text-align:center;
     }
     .key-card.open { display:flex; }
+    .key-monitor {
+      width:100%; background:#0b0e14; border:1px solid rgba(212,175,55,.38);
+      border-radius:12px; padding:10px 12px; display:flex; flex-direction:column;
+      align-items:center; gap:6px;
+    }
+    .km-prog { font-size:12px; color:var(--muted); font-weight:700; }
+    .km-glyph { font-size:38px; line-height:1.1; font-weight:800; color:var(--gold); min-height:42px; }
+    .km-symbols {
+      display:flex; align-items:center; justify-content:center; gap:8px; min-height:22px; flex-wrap:wrap;
+    }
+    .km-dot {
+      width:14px; height:14px; border-radius:50%; background:#374151;
+      transition: background .1s, transform .1s;
+    }
+    .km-dash {
+      width:34px; height:12px; border-radius:6px; background:#374151;
+      transition: background .1s, transform .1s;
+    }
+    .km-done { background:#22c55e; }
+    .km-cur { background:#ffffff; box-shadow:0 0 10px rgba(212,175,55,.85); transform:scale(1.12); }
     .footer-links { display:flex; flex-wrap:wrap; justify-content:center; gap:10px 18px; margin-top:4px; }
     .link-btn {
       background:none; border:none; color:#9ca3af; font-size:13px;
@@ -270,6 +290,11 @@
     </div>
 
     <div id="keyCard" class="key-card staff-only">
+      <div id="keyMonitor" class="key-monitor">
+        <div id="kmProg" class="km-prog">รอข้อความเพื่อเริ่มเคาะ</div>
+        <div id="kmGlyph" class="km-glyph">—</div>
+        <div id="kmSymbols" class="km-symbols"></div>
+      </div>
       <button id="morseBtn" class="morse-btn" type="button">กดเคาะ<br/>มอร์ส</button>
       <div id="keyHint" class="key-hint">กดสั้น (&lt;210ms) = จุด (•) | กดค้าง = ขีด (—)</div>
     </div>
@@ -749,10 +774,39 @@
       btnToggleKey.textContent = open ? 'ซ่อนปุ่มเคาะสำรอง' : 'แสดงปุ่มเคาะสำรอง';
     };
 
-    // ปุ่มเคาะรหัสมอร์สบนมือถือ + เสียง CW Radio Telegraph แท้ (Sine 700Hz + Soft Envelope 5ms)
+    // ปุ่มเคาะรหัสมอร์สบนมือถือ + หน้าจอแสดงตัวอักษร/รหัสที่ต้องเคาะสดๆ + เสียงออกลำโพง ESP32 ด้วย
     const morseBtn = document.getElementById('morseBtn');
     const keyHint = document.getElementById('keyHint');
+    const kmProg = document.getElementById('kmProg');
+    const kmGlyph = document.getElementById('kmGlyph');
+    const kmSymbols = document.getElementById('kmSymbols');
     let audioCtx = null, osc = null, gain = null, keyT0 = 0, keyDown = false;
+
+    function renderKeyMonitor(d) {
+      if (d.screen === 3 && d.kTotal > 0 && d.kGlyph) {
+        kmProg.textContent = curLang === 'en'
+          ? `Char ${d.kStep + 1} / ${d.kTotal}`
+          : `ตัวอักษรที่ ${d.kStep + 1} / ${d.kTotal}`;
+        kmGlyph.textContent = d.kGlyph;
+        kmSymbols.innerHTML = '';
+        const code = d.kCode || '';
+        for (let i = 0; i < code.length; i++) {
+          const el = document.createElement('span');
+          el.className = (code[i] === '-' ? 'km-dash' : 'km-dot');
+          if (i < d.kSym) el.classList.add('km-done');
+          else if (i === d.kSym) el.classList.add('km-cur');
+          kmSymbols.appendChild(el);
+        }
+      } else if (d.screen === 4 || d.screen === 5) {
+        kmProg.textContent = curLang === 'en' ? 'Transmission complete!' : 'เคาะส่งครบแล้ว! แสดงใบโทรเลข';
+        kmGlyph.textContent = '✓';
+        kmSymbols.innerHTML = '';
+      } else {
+        kmProg.textContent = curLang === 'en' ? 'Send a message to start keying' : 'รอข้อความเพื่อเริ่มเคาะ';
+        kmGlyph.textContent = '—';
+        kmSymbols.innerHTML = '';
+      }
+    }
 
     function startTone() {
       if (!remoteSoundOn) return;
@@ -792,6 +846,7 @@
       keyT0 = Date.now();
       morseBtn.classList.add('pressed');
       startTone();
+      fetch('/api/key?state=down', { method:'POST' }).catch(() => {});
     });
 
     async function releaseKey() {
@@ -826,6 +881,7 @@
         if (typeof d.attractSound === 'boolean') {
           renderAttractSoundUI(d.attractSound);
         }
+        renderKeyMonitor(d);
         if (typeof d.replayId === 'number') {
           if (lastReplayId === -1) {
             lastReplayId = d.replayId;

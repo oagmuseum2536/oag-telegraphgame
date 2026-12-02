@@ -2009,11 +2009,20 @@ void setupWebRemote() {
     } else webServer.send(404, "text/plain", "qrcode.min.js not found");
   });
 
-  // รับการเคาะรหัสมอร์สจากปุ่มบนมือถือ (ใช้แทนปุ่ม EB2F-11M ได้ทันที)
+  // รับการเคาะรหัสมอร์สจากปุ่มสำรองบนมือถือ (ส่งเสียงออกลำโพง ESP32 จริงด้วย!)
   webServer.on("/api/key", HTTP_POST, []() {
     recordActivity();
+    if (webServer.arg("state") == "down") {
+      if (currentScreen == SCREEN_KEYING) {
+        // เล่นเสียงสดบนลำโพง ESP32 ระหว่างกดค้าง (ตั้งตัดอัตโนมัติ 1.5s กันค้างหากเน็ตหลุด)
+        playTimedTone(TONE_FREQ_HZ, 1500);
+      }
+      webServer.send(200, "application/json", "{\"ok\":true}");
+      return;
+    }
     unsigned long ms = (unsigned long)webServer.arg("ms").toInt();
     if (ms < 20) ms = 80;
+    stopMorseTone();
     webServer.send(200, "application/json", "{\"ok\":true}");
     handleMorseKeyRelease(ms);
   });
@@ -2368,9 +2377,16 @@ void setupWebRemote() {
     };
     bool hasSlip = (currentScreen == SCREEN_SLIP || currentScreen == SCREEN_QR);
     bool busy = isBoardBusy();
+    String kGlyph = (currentScreen == SCREEN_KEYING && curStepIdx < stepCount) ? steps[curStepIdx].glyph : "";
+    String kCode  = (currentScreen == SCREEN_KEYING && curStepIdx < stepCount) ? steps[curStepIdx].code  : "";
     String json = "{\"screen\":" + String((int)currentScreen) +
                   ",\"busy\":" + String(busy ? "true" : "false") +
                   ",\"hasSlip\":" + String(hasSlip ? "true" : "false") +
+                  ",\"kStep\":" + String(curStepIdx) +
+                  ",\"kTotal\":" + String(stepCount) +
+                  ",\"kSym\":" + String(curSymIdx) +
+                  ",\"kGlyph\":\"" + jEsc(kGlyph) + "\"" +
+                  ",\"kCode\":\"" + jEsc(kCode) + "\"" +
                   ",\"replayId\":" + String(replayCounter) +
                   ",\"vol\":" + String(speakerVolume) +
                   ",\"attractSound\":" + String(attractSoundEnabled ? "true" : "false") +

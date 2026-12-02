@@ -1,1 +1,1 @@
-{"version":"2026.12.02-qr1","notes":"Fix QR scan overflow with compact Base64URL (?b=), quiet zone, and QR history popup in /logs"}
+{"version":"2026.12.02-key1","notes":"Fix /logs QR SVG render, add live keying display + ESP32 speaker sound for remote backup key"}
