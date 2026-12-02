@@ -659,6 +659,7 @@ static volatile bool     audioGate = false;
 static volatile uint8_t  audioVolScale = 0;  // 0..127 (perceptual curve)
 static volatile uint32_t audioAutoStopSamples = 0;
 int speakerVolume = DEFAULT_SPEAKER_VOL;     // 0..100%
+bool attractSoundEnabled = true;             // เปิด/ปิดเสียงติ๊ดๆ ตอนแอนิเมชันพักจอ (จำถาวรใน NVS)
 
 static void IRAM_ATTR onAudioTimer() {
   if (audioAutoStopSamples > 0) {
@@ -717,6 +718,7 @@ void initSpeakerDAC() {
   }
   prefs.begin("oag_cfg", true);
   int savedVol = prefs.getInt("vol", DEFAULT_SPEAKER_VOL);
+  attractSoundEnabled = prefs.getBool("at_snd", true);
   prefs.end();
   applySpeakerVolume(savedVol, false);
 
@@ -725,6 +727,18 @@ void initSpeakerDAC() {
   audioTimer = timerBegin(1000000);
   timerAttachInterrupt(audioTimer, &onAudioTimer);
   timerAlarm(audioTimer, AUDIO_TICK_US, true, 0);
+}
+
+void setAttractSound(bool on, bool saveNvs) {
+  attractSoundEnabled = on;
+  if (!on && currentScreen == SCREEN_ATTRACT) {
+    stopMorseTone();
+  }
+  if (saveNvs) {
+    prefs.begin("oag_cfg", false);
+    prefs.putBool("at_snd", attractSoundEnabled);
+    prefs.end();
+  }
 }
 
 void startMorseTone() {
@@ -1374,7 +1388,13 @@ void drawAttractScreen() {
 }
 
 void updateAttractAnimation() {
-  if (currentScreen != SCREEN_ATTRACT || isScreenDimmed) return;
+  if (currentScreen != SCREEN_ATTRACT || isScreenDimmed) {
+    if (attractLampOn) {
+      attractLampOn = false;
+      stopMorseTone();
+    }
+    return;
+  }
   unsigned long now = millis();
   if (now < attractNextTickMs) return;
 
@@ -1396,6 +1416,7 @@ void updateAttractAnimation() {
   char ch = morse[attractCharIdx];
   if (ch == ' ') {
     attractLampOn = false;
+    stopMorseTone();
     drawAttractLamp(false);
     attractCharIdx++;
     attractNextTickMs = now + 180;
@@ -1406,9 +1427,14 @@ void updateAttractAnimation() {
     attractLampOn = true;
     drawAttractLamp(true);
     drawAttractMorseLine(morse, attractCharIdx);
-    attractNextTickMs = now + (ch == '-' ? 260 : 110);
+    uint16_t dur = (ch == '-' ? 260 : 110);
+    if (attractSoundEnabled) {
+      playTimedTone(TONE_FREQ_HZ, dur - 15);
+    }
+    attractNextTickMs = now + dur;
   } else {
     attractLampOn = false;
+    stopMorseTone();
     drawAttractLamp(false);
     attractCharIdx++;
     drawAttractMorseLine(morse, attractCharIdx);
@@ -1981,6 +2007,15 @@ void setupWebRemote() {
     webServer.send(200, "application/json", "{\"ok\":true,\"vol\":" + String(speakerVolume) + "}");
   });
 
+  // เปิด/ปิดเสียงติ๊ดๆ ของแอนิเมชันพักจอ (Attract Mode, บันทึกถาวรใน NVS)
+  webServer.on("/api/attract_sound", HTTP_POST, []() {
+    bool on = (webServer.arg("on") == "1");
+    setAttractSound(on, true);
+    if (on) playTestBeep();
+    webServer.send(200, "application/json",
+                   "{\"ok\":true,\"attractSound\":" + String(attractSoundEnabled ? "true" : "false") + "}");
+  });
+
   // หน้า Live Telegraph Wall สำหรับจอทีวี / โปรเจกเตอร์ในงานนิทรรศการ
   webServer.on("/wall", HTTP_GET, []() {
     if (fsReady && LittleFS.exists("/wall.html")) {
@@ -2310,6 +2345,7 @@ void setupWebRemote() {
                   ",\"hasSlip\":" + String(hasSlip ? "true" : "false") +
                   ",\"replayId\":" + String(replayCounter) +
                   ",\"vol\":" + String(speakerVolume) +
+                  ",\"attractSound\":" + String(attractSoundEnabled ? "true" : "false") +
                   ",\"lang\":\"" + currentLang + "\"" +
                   ",\"morse\":\"" + jEsc(currentMorseRaw) + "\"" +
                   ",\"qrUrl\":\"" + jEsc(lastSlip.qrUrl) + "\"" +

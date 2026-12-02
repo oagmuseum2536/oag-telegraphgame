@@ -242,6 +242,10 @@
       <button id="btnVolTest" class="vol-test" type="button">ทดสอบ</button>
     </div>
 
+    <div class="staff-only" style="display:flex;">
+      <button id="btnAttractSound" class="tool-btn on" style="width:100%;" type="button">🔔 เสียงแอนิเมชันพักจอ: เปิด</button>
+    </div>
+
     <div class="card">
       <div class="name-row">
         <div>
@@ -692,6 +696,30 @@
       volTimer = setTimeout(() => pushBoardVolume(boardVol, true), 160);
     };
 
+    // ปุ่มเปิด/ปิดเสียงติ๊ดๆ ของแอนิเมชันพักจอ (Attract Mode)
+    const btnAttractSound = document.getElementById('btnAttractSound');
+    let attractSoundOn = true;
+    function renderAttractSoundUI(on) {
+      attractSoundOn = !!on;
+      btnAttractSound.className = 'tool-btn ' + (attractSoundOn ? 'on' : 'off');
+      btnAttractSound.textContent = attractSoundOn
+        ? '🔔 เสียงแอนิเมชันพักจอ: เปิด'
+        : '🔕 เสียงแอนิเมชันพักจอ: ปิด';
+    }
+    btnAttractSound.onclick = async () => {
+      const next = !attractSoundOn;
+      renderAttractSoundUI(next);
+      try {
+        const body = new URLSearchParams({ on: next ? '1' : '0' });
+        const r = await fetch('/api/attract_sound', { method: 'POST', body });
+        const d = await r.json();
+        if (typeof d.attractSound === 'boolean') renderAttractSoundUI(d.attractSound);
+        setStatus(attractSoundOn ? 'เปิดเสียงติ๊ดๆ ตอนพักจอแล้ว' : 'ปิดเสียงตอนพักจอแล้ว', 'ok');
+      } catch (_) {
+        setStatus('ตั้งค่าเสียงพักจอไม่สำเร็จ', 'err');
+      }
+    };
+
     async function playMorseOnPhone(morseStr) {
       if (!remoteSoundOn || !morseStr) return;
       unlockAudio();
@@ -794,6 +822,9 @@
         }
         if (typeof d.vol === 'number' && !volTimer) {
           renderVolUI(d.vol);
+        }
+        if (typeof d.attractSound === 'boolean') {
+          renderAttractSoundUI(d.attractSound);
         }
         if (typeof d.replayId === 'number') {
           if (lastReplayId === -1) {
