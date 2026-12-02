@@ -1,1 +1,1 @@
-{"version":"2026.12.02-touch1","notes":"Light-finger XPT2046 touch upgrade (Z-pressure + 1MHz SPI + trimmed mean)"}
+{"version":"2026.12.02-touch2","notes":"Fix ghost touch by requiring PENIRQ gate while keeping smooth 1MHz SPI light-touch read"}

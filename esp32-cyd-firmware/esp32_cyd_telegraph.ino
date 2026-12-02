@@ -212,10 +212,8 @@ static void sort5(int16_t a[5]) {
 }
 
 bool readRawTouch(int16_t& rx, int16_t& ry, int16_t& rz) {
-  // อ่านแรงกด Z โดยตรงที่ SPI 1.0MHz ควบคู่กับ PENIRQ
-  // ช่วยให้แตะด้วยนิ้วเบาๆ ติดง่ายขึ้นมาก (ไม่จำเป็นต้องกดแรงจน PENIRQ ดึงลงสุด)
-  // และยังกันทัชผี 100% ด้วยการตรวจแรงกด Z ซ้ำ + ตัดค่ากระโดด
-  bool irqLow = (digitalRead(XPT2046_IRQ) == LOW);
+  // 1. บังคับตรวจขา PENIRQ (GPIO 36) ก่อนเสมอ — กันทัชผี/ทัชลั่น 100% บนบอร์ด CYD
+  if (digitalRead(XPT2046_IRQ) != LOW) return false;
 
   SPI.beginTransaction(SPISettings(1000000, MSBFIRST, SPI_MODE0));
   digitalWrite(XPT2046_CS, LOW);
@@ -224,15 +222,7 @@ bool readRawTouch(int16_t& rx, int16_t& ry, int16_t& rz) {
   int16_t z2 = xptRead12(0xC1);
   int16_t z = z1 + 4095 - z2;
 
-  // ถ้าไม่ได้แตะจริง (ไม่กดแรงพอและ IRQ ไม่ลง) ให้ปิด ADC คืน PENIRQ แล้วออกทันที
-  if ((!irqLow && z < 140) || (irqLow && z < 45)) {
-    xptRead12(0xD0);
-    digitalWrite(XPT2046_CS, HIGH);
-    SPI.endTransaction();
-    return false;
-  }
-
-  // อ่านแกน X 5 ค่า (ทิ้งค่าแรก + พัก 15us ให้แรงดันแผ่นทัชนิ่งเวลาแตะเบาๆ)
+  // อ่านแกน X 5 ค่า (SPI 1.0MHz + พัก 15us ให้แรงดันแผ่นทัชนิ่งเวลาแตะเบาๆ)
   xptRead12(0x91);
   delayMicroseconds(15);
   int16_t xs[5], ys[5];
@@ -247,20 +237,14 @@ bool readRawTouch(int16_t& rx, int16_t& ry, int16_t& rz) {
     ys[i] = xptRead12(0xD1);
   }
 
-  // ยืนยันแรงกด Z ซ้ำหลังอ่านพิกัดเสร็จ (กันจังหวะยกนิ้ว) แล้วคืน PENIRQ
-  int16_t z1b = xptRead12(0xB1);
-  int16_t z2b = xptRead12(0xC1);
-  int16_t zb = z1b + 4095 - z2b;
+  // คืน PENIRQ ทันที (ไม่เช็ก PENIRQ ซ้ำหลัง 60us เพื่อให้แตะนิ้วเบาๆ ติดง่ายขึ้น)
   xptRead12(0xD0);
   digitalWrite(XPT2046_CS, HIGH);
   SPI.endTransaction();
 
-  if (zb < 45) return false;
-
   sort5(xs);
   sort5(ys);
-  // ตัดสัญญาณรบกวนถ้าค่ากลาง 3 ตัวกระโดดห่างกันเกินไป
-  if ((xs[3] - xs[1]) > 280 || (ys[3] - ys[1]) > 280) return false;
+  if ((xs[3] - xs[1]) > 300 || (ys[3] - ys[1]) > 300) return false;
 
   int16_t mx = (int16_t)(((int32_t)xs[1] + xs[2] + xs[3]) / 3);
   int16_t my = (int16_t)(((int32_t)ys[1] + ys[2] + ys[3]) / 3);
@@ -268,7 +252,7 @@ bool readRawTouch(int16_t& rx, int16_t& ry, int16_t& rz) {
 
   rx = mx;
   ry = my;
-  rz = (z + zb) / 2;
+  rz = z;
   return true;
 }
 

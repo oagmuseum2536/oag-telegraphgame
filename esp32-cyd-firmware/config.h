@@ -39,7 +39,7 @@
   #define QR_BASE_URL      "https://oagmuseum2536.github.io/oag-telegraphgame/web-simulator-320x240/"
 #endif
 #ifndef FW_VERSION
-  #define FW_VERSION       "2026.12.02-touch1"
+  #define FW_VERSION       "2026.12.02-touch2"
 #endif
 #ifndef GITHUB_RAW_BASE
   #define GITHUB_RAW_BASE  "https://raw.githubusercontent.com/oagmuseum2536/oag-telegraphgame/main/esp32-cyd-firmware"
