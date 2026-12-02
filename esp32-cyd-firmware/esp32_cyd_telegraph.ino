@@ -670,11 +670,11 @@ static void IRAM_ATTR onAudioTimer() {
   }
   if (audioGate) {
     if (audioEnv < 256) {
-      uint16_t next = audioEnv + 3;
+      uint16_t next = audioEnv + 2;
       audioEnv = (next > 256) ? 256 : next;
     }
   } else if (audioEnv > 0) {
-    audioEnv = (audioEnv > 3) ? (audioEnv - 3) : 0;
+    audioEnv = (audioEnv > 2) ? (audioEnv - 2) : 0;
   }
 
   uint32_t dacVal = 128;
@@ -707,14 +707,10 @@ void applySpeakerVolume(int vol, bool saveNvs) {
 }
 
 void initSpeakerDAC() {
-  // คลื่นไซน์ CW Radio Telegraph ผสมฮาร์มอนิกอุ่นๆ เล็กน้อย (+22% 3rd harmonic)
-  // ช่วยเพิ่มความดังชัดเจนขึ้น ~4dB แบบเสียงวิทยุโทรเลขวินเทจ โดยยังคงนุ่มนวลไม่แตกพร่า
+  // คลื่นไซน์บริสุทธิ์ 100% (Pure Sine 700Hz + Soft Envelope ~8ms) นุ่ม ใส สบายหู
+  // โดยยังคงช่วงความดัง DAC เต็มสเกล 127 ให้เร่งความดังจากรีโมทได้เต็มที่
   for (int i = 0; i < 256; i++) {
-    float ph = (float)i * 2.0f * (float)M_PI / 256.0f;
-    float wave = (sinf(ph) + 0.22f * sinf(3.0f * ph)) / 0.88f;
-    if (wave > 1.0f) wave = 1.0f;
-    if (wave < -1.0f) wave = -1.0f;
-    SINE_LUT[i] = (int8_t)roundf(wave * 127.0f);
+    SINE_LUT[i] = (int8_t)roundf(sinf((float)i * 2.0f * (float)M_PI / 256.0f) * 127.0f);
   }
   prefs.begin("oag_cfg", true);
   int savedVol = prefs.getInt("vol", DEFAULT_SPEAKER_VOL);
