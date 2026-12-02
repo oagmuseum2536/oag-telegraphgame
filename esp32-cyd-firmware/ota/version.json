@@ -1,1 +1,1 @@
-{"version":"2026.12.02-touch2","notes":"Fix ghost touch by requiring PENIRQ gate while keeping smooth 1MHz SPI light-touch read"}
+{"version":"2026.12.01-vol2","notes":"Boosted CW telegraph speaker loudness (+4dB warm sine + full DAC range)"}
