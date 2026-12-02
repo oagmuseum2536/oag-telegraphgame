@@ -203,51 +203,72 @@ static inline uint16_t xptRead12(uint8_t cmd) {
   return ((hi << 8) | lo) >> 3;
 }
 
-static int16_t median5(int16_t a[5]) {
+static void sort5(int16_t a[5]) {
   for (int i = 0; i < 4; i++) {
     for (int j = i + 1; j < 5; j++) {
       if (a[j] < a[i]) { int16_t t = a[i]; a[i] = a[j]; a[j] = t; }
     }
   }
-  return a[2];
 }
 
 bool readRawTouch(int16_t& rx, int16_t& ry, int16_t& rz) {
-  // 1. ตรวจขา PENIRQ (GPIO 36) ก่อนดึง CS ลง — เมื่อไม่แตะจอจะเป็น HIGH เสมอ (กันทัชผี 100%)
-  //    และเมื่อแตะไม่ว่าจะฝั่งซ้ายหรือขวา ฮาร์ดแวร์ XPT2046 จะดึงเป็น LOW ทันทีแม้แตะเบาๆ
-  if (digitalRead(XPT2046_IRQ) != LOW) return false;
+  // อ่านแรงกด Z โดยตรงที่ SPI 1.0MHz ควบคู่กับ PENIRQ
+  // ช่วยให้แตะด้วยนิ้วเบาๆ ติดง่ายขึ้นมาก (ไม่จำเป็นต้องกดแรงจน PENIRQ ดึงลงสุด)
+  // และยังกันทัชผี 100% ด้วยการตรวจแรงกด Z ซ้ำ + ตัดค่ากระโดด
+  bool irqLow = (digitalRead(XPT2046_IRQ) == LOW);
 
-  SPI.beginTransaction(SPISettings(1500000, MSBFIRST, SPI_MODE0));
+  SPI.beginTransaction(SPISettings(1000000, MSBFIRST, SPI_MODE0));
   digitalWrite(XPT2046_CS, LOW);
 
   int16_t z1 = xptRead12(0xB1);
   int16_t z2 = xptRead12(0xC1);
   int16_t z = z1 + 4095 - z2;
 
-  // ทิ้งค่าอ่านครั้งแรก แล้วอ่าน 5 ครั้งหาค่ากลาง
+  // ถ้าไม่ได้แตะจริง (ไม่กดแรงพอและ IRQ ไม่ลง) ให้ปิด ADC คืน PENIRQ แล้วออกทันที
+  if ((!irqLow && z < 140) || (irqLow && z < 45)) {
+    xptRead12(0xD0);
+    digitalWrite(XPT2046_CS, HIGH);
+    SPI.endTransaction();
+    return false;
+  }
+
+  // อ่านแกน X 5 ค่า (ทิ้งค่าแรก + พัก 15us ให้แรงดันแผ่นทัชนิ่งเวลาแตะเบาๆ)
   xptRead12(0x91);
+  delayMicroseconds(15);
   int16_t xs[5], ys[5];
   for (int i = 0; i < 5; i++) {
     xs[i] = xptRead12(0x91);
+  }
+
+  // สลับแกน Y อ่าน 5 ค่า (ทิ้งค่าแรก + พัก 15us)
+  xptRead12(0xD1);
+  delayMicroseconds(15);
+  for (int i = 0; i < 5; i++) {
     ys[i] = xptRead12(0xD1);
   }
 
-  // ส่ง 0xD0 เพื่อปิด ADC และเปิดใช้งาน PENIRQ กลับมาเหมือนเดิม
+  // ยืนยันแรงกด Z ซ้ำหลังอ่านพิกัดเสร็จ (กันจังหวะยกนิ้ว) แล้วคืน PENIRQ
+  int16_t z1b = xptRead12(0xB1);
+  int16_t z2b = xptRead12(0xC1);
+  int16_t zb = z1b + 4095 - z2b;
   xptRead12(0xD0);
   digitalWrite(XPT2046_CS, HIGH);
   SPI.endTransaction();
 
-  // รอ 60us แล้วเช็ก PENIRQ ซ้ำเพื่อยืนยันว่ายังแตะอยู่จริง (กันสัญญาณรบกวนชั่วขณะ)
-  delayMicroseconds(60);
-  if (digitalRead(XPT2046_IRQ) != LOW) return false;
+  if (zb < 45) return false;
 
-  int16_t mx = median5(xs);
-  int16_t my = median5(ys);
-  if (mx <= 30 || mx >= 4065 || my <= 30 || my >= 4065) return false;
+  sort5(xs);
+  sort5(ys);
+  // ตัดสัญญาณรบกวนถ้าค่ากลาง 3 ตัวกระโดดห่างกันเกินไป
+  if ((xs[3] - xs[1]) > 280 || (ys[3] - ys[1]) > 280) return false;
+
+  int16_t mx = (int16_t)(((int32_t)xs[1] + xs[2] + xs[3]) / 3);
+  int16_t my = (int16_t)(((int32_t)ys[1] + ys[2] + ys[3]) / 3);
+  if (mx <= 15 || mx >= 4080 || my <= 15 || my >= 4080) return false;
 
   rx = mx;
   ry = my;
-  rz = z;
+  rz = (z + zb) / 2;
   return true;
 }
 
@@ -2471,7 +2492,7 @@ void loop() {
     return;
   }
 
-  if (!wasTouching && (millis() - lastTouchMs) > 120) {
+  if (!wasTouching && (millis() - lastTouchMs) > 75) {
     bool wasDim = isScreenDimmed;
     recordActivity();
     wasTouching = true;
