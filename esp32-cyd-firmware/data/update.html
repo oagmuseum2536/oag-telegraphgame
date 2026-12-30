@@ -26,6 +26,13 @@
     }
     .card h2 { margin:0; font-size:15px; color:var(--gold); }
     .desc { font-size:12px; color:#cbd5e1; line-height:1.45; margin:0; }
+    .versions { width:100%; table-layout:fixed; background:#0e121b; border-radius:8px; font-size:13px; }
+    .versions th, .versions td { padding:7px 4px; text-align:left; overflow-wrap:anywhere; }
+    .versions thead { color:var(--muted); }
+    .versions th:first-child { width:26%; }
+    .result { color:#fde68a; font-size:13px; overflow-wrap:anywhere; }
+    .result.ok { color:#86efac; }
+    .result.err { color:#fca5a5; }
     .warn {
       font-size:12px; color:#fca5a5; background:rgba(239,68,68,.12);
       border:1px solid rgba(239,68,68,.35); border-radius:8px; padding:8px 10px;
@@ -145,9 +152,19 @@
       <div class="card" style="border-color:rgba(212,175,55,.45);">
         <h2>🚀 อัปเดตจาก GitHub อัตโนมัติ (ไม่ต้องเลือกไฟล์)</h2>
         <p class="desc">ดึงไฟล์ล่าสุดจาก <b>oagmuseum2536/oag-telegraphgame</b> ผ่าน Wi-Fi โดยตรง (ต้องต่อ Wi-Fi ที่มีอินเทอร์เน็ต)</p>
-        <div id="ghVerBox" class="desc" style="color:#fde68a; background:#0e121b; padding:8px 10px; border-radius:8px;">
-          เวอร์ชันในเครื่อง: <b id="curVer">-</b>
-        </div>
+        <table class="versions">
+          <thead><tr><th>เวอร์ชัน</th><th>บนบอร์ด</th><th>GitHub</th></tr></thead>
+          <tbody>
+            <tr><th>หน้าเว็บ</th><td id="webLocal">—</td><td id="webRemote">—</td></tr>
+            <tr><th>Firmware</th><td id="curVer">—</td><td id="fwRemote">—</td></tr>
+          </tbody>
+        </table>
+        <div id="webResult" class="result" role="status">หน้าเว็บยังไม่ได้ตรวจสอบ</div>
+        <p id="webNotes" class="desc"></p>
+        <div id="fwResult" class="result">Firmware ยังไม่ได้ตรวจสอบ</div>
+        <p id="fwNotes" class="desc"></p>
+        <a id="editorLink" class="result" hidden>เปิดเมนูสร้างใบโทรเลขเอง →</a>
+        <p class="desc">เลขรุ่นหน้าเว็บมาจากหน้า OTA บนบอร์ด ระบบตรวจไฟล์เว็บทุกไฟล์ก่อนยืนยันว่าเป็นรุ่นล่าสุด</p>
         <button id="btnGhCheck" class="btn-sub" type="button">🔄 เช็กเวอร์ชันล่าสุดบน GitHub</button>
         <button id="btnGhWeb" class="btn-main" type="button">🌐 อัปเดตหน้าเว็บทั้งหมดจาก GitHub (เก็บประวัติ CSV ไว้)</button>
         <button id="btnGhFw" class="btn-sub" style="border-color:#22c55e; color:#86efac;" type="button">⚡ อัปเดต Firmware จาก GitHub อัตโนมัติ</button>
@@ -182,6 +199,13 @@
   </div>
 
   <script>
+    const WEB_VERSION = '2026.12.30-web1';
+    const webRoutes = {
+      'remote.html':'/', 'logs.html':'/logs', 'wall.html':'/wall', 'slip.html':'/slip',
+      'officers.html':'/officers', 'wifi.html':'/wifi', 'update.html':'/update', 'qrcode.min.js':'/qrcode.min.js'
+    };
+    const el = id => document.getElementById(id);
+    el('webLocal').textContent = WEB_VERSION;
     let pin = '';
     const pinCard = document.getElementById('pinCard');
     const otaPanel = document.getElementById('otaPanel');
@@ -222,6 +246,8 @@
         pinCard.classList.add('hidden');
         otaPanel.classList.remove('hidden');
         renderInfo(d);
+        if (d.wifiConnected) await checkVersions();
+        else setStatus('เชื่อมต่อบอร์ดกับ Wi-Fi ที่มีอินเทอร์เน็ตเพื่อเช็กเวอร์ชัน');
       } catch (e) {
         pinErr.textContent = 'เชื่อมต่อบอร์ดไม่ได้';
       }
@@ -246,18 +272,86 @@
       document.querySelectorAll('#otaPanel button').forEach(b => b.disabled = disabled);
     }
 
-    document.getElementById('btnGhCheck').onclick = async () => {
+    // Compare the files served by LittleFS, including on HTTP-only ESP32 networks.
+    // Normalize Windows line endings to match GitHub's LF files.
+    function fileCRC(text) {
+      let crc = -1;
+      for (const byte of new TextEncoder().encode(text.replace(/\r\n/g, '\n'))) {
+        crc ^= byte;
+        for (let bit = 0; bit < 8; bit++) crc = (crc >>> 1) ^ ((crc & 1) ? 0xedb88320 : 0);
+      }
+      return ((~crc) >>> 0).toString(16).padStart(8, '0');
+    }
+
+    function result(id, message, state = '') {
+      el(id).textContent = message;
+      el(id).className = 'result ' + state;
+    }
+
+    function resetResults() {
+      el('editorLink').hidden = true;
+      el('webRemote').textContent = el('fwRemote').textContent = '—';
+      el('webNotes').textContent = el('fwNotes').textContent = '';
+      result('webResult', 'หน้าเว็บยังไม่ได้ตรวจสอบ');
+      result('fwResult', 'Firmware ยังไม่ได้ตรวจสอบ');
+    }
+
+    async function verifyWeb(remote) {
+      const files = Object.keys(webRoutes);
+      const checks = remote.webCRC32;
+      if (!remote.webVersion || !checks || files.length !== Object.keys(checks).length ||
+          !files.every(name => /^[0-9a-f]{8}$/.test(checks[name]))) {
+        result('webResult', 'ยังไม่มีข้อมูลครบสำหรับตรวจไฟล์เว็บจาก GitHub กรุณาเช็กอีกครั้ง', 'err');
+        return false;
+      }
+      const different = [], unreadable = [];
+      let installed = '';
+      for (const [index, name] of files.entries()) {
+        result('webResult', 'กำลังตรวจหน้าเว็บ ' + (index + 1) + '/' + files.length + ' • ' + name);
+        try {
+          const response = await fetch(webRoutes[name] + '?verify=' + Date.now(), {cache:'no-store'});
+          if (!response.ok) throw new Error(name);
+          const text = await response.text();
+          if (name === 'update.html') {
+            const match = text.match(/const WEB_VERSION = '([^']+)'/);
+            installed = match ? match[1] : '';
+            el('webLocal').textContent = installed || 'ไม่ระบุรุ่น';
+          }
+          if (fileCRC(text) !== checks[name]) different.push(name);
+        } catch (_) { unreadable.push(name); }
+      }
+      if (different.length || unreadable.length || installed !== remote.webVersion) {
+        const issues = [];
+        if (different.length) issues.push('ไฟล์ไม่ตรงกับ GitHub: ' + different.join(', '));
+        if (unreadable.length) issues.push('อ่านไม่ได้: ' + unreadable.join(', '));
+        if (installed && installed !== remote.webVersion) issues.push('เลขรุ่นหน้าเว็บต่างกัน');
+        result('webResult', 'หน้าเว็บยังยืนยันไม่ได้ว่าเป็นรุ่นล่าสุด • ' + issues.join(' • '), 'err');
+        return false;
+      }
+      result('webResult', 'หน้าเว็บล่าสุดแล้ว • ตรงกันครบ ' + files.length + ' ไฟล์', 'ok');
+      el('editorLink').href = '/slip?create=1&v=' + encodeURIComponent(installed);
+      el('editorLink').hidden = false;
+      return true;
+    }
+
+    async function checkVersions() {
+      resetResults();
       setButtonsDisabled(true);
       setStatus('กำลังเช็กเวอร์ชันล่าสุดจาก GitHub...');
       try {
         const r = await fetch('/api/ota/github/check?pin=' + encodeURIComponent(pin), { cache: 'no-store' });
         const d = await r.json();
         if (r.ok && d.ok && d.remote) {
-          const same = d.current === d.remote.version;
-          const notes = d.remote.notes ? ` — ${d.remote.notes}` : '';
-          document.getElementById('ghVerBox').innerHTML =
-            `ในเครื่อง: <b>${d.current}</b> | ล่าสุดบน GitHub: <b>${d.remote.version}</b>${notes}`;
-          setStatus(same ? 'บอร์ดเป็นเวอร์ชันล่าสุดแล้ว!' : `พบเวอร์ชันใหม่ ${d.remote.version} พร้อมอัปเดต!`, 'ok');
+          const same = d.current && d.current === d.remote.version;
+          el('curVer').textContent = d.current || '—';
+          el('fwRemote').textContent = d.remote.version || '—';
+          el('webRemote').textContent = d.remote.webVersion || '—';
+          el('fwNotes').textContent = d.remote.notes || '';
+          el('webNotes').textContent = d.remote.webNotes || '';
+          result('fwResult', same ? 'Firmware ล่าสุดแล้ว' : 'Firmware ต่างจาก GitHub', same ? 'ok' : '');
+          const verified = await verifyWeb(d.remote);
+          setStatus(verified ? 'ตรวจสอบเสร็จแล้ว ดูผลแยกตามรายการด้านล่าง' :
+            'ตรวจสอบรายละเอียดหน้าเว็บด้านล่าง หากไฟล์ไม่ตรง ให้กดอัปเดตหน้าเว็บทั้งหมด', verified ? 'ok' : 'err');
         } else {
           setStatus(d.error || 'เช็กเวอร์ชันไม่สำเร็จ', 'err');
         }
@@ -266,10 +360,16 @@
       } finally {
         setButtonsDisabled(false);
       }
-    };
+    }
+    el('btnGhCheck').onclick = checkVersions;
+
+    function reloadOTA() {
+      location.replace('/update?v=' + Date.now());
+    }
 
     document.getElementById('btnGhWeb').onclick = async () => {
-      if (!confirm('อัปเดตไฟล์หน้าเว็บทั้งหมด 7 ไฟล์จาก GitHub ทันที? (ประวัติ CSV จะไม่หาย)')) return;
+      if (!confirm('อัปเดตไฟล์หน้าเว็บทั้งหมดจาก GitHub ทันที? (ประวัติ CSV จะไม่หาย)')) return;
+      resetResults();
       setButtonsDisabled(true);
       setStatus('กำลังดาวน์โหลดไฟล์หน้าเว็บทั้งหมดจาก GitHub (~5-10 วินาที)...');
       try {
@@ -277,7 +377,7 @@
         const d = await r.json();
         if (r.ok && d.ok) {
           setStatus(`อัปเดตหน้าเว็บจาก GitHub สำเร็จ (${d.updated} ไฟล์, ${(d.bytes / 1024).toFixed(1)} KB) กำลังรีเฟรช...`, 'ok');
-          setTimeout(() => location.reload(), 1200);
+          setTimeout(reloadOTA, 1200);
         } else {
           setStatus(d.error || 'อัปเดตหน้าเว็บไม่สำเร็จ', 'err');
           setButtonsDisabled(false);
@@ -340,6 +440,8 @@
               setTimeout(() => location.reload(), 8500);
             } else {
               setStatus(`อัปโหลด ${d.path} (${(d.bytes / 1024).toFixed(1)} KB) เรียบร้อย! ใช้งานได้ทันที`, 'ok');
+              resetResults();
+              if (file.name === 'update.html') { setTimeout(reloadOTA, 1200); return; }
               const r = await fetch('/api/ota/info?pin=' + encodeURIComponent(pin), { cache: 'no-store' });
               if (r.ok) renderInfo(await r.json());
             }

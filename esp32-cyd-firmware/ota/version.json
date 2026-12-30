@@ -1,1 +1,16 @@
-{"version":"2026.12.02-key1","notes":"Fix /logs QR SVG render, add live keying display + ESP32 speaker sound for remote backup key"}
+{
+  "version": "2026.12.02-key1",
+  "notes": "Fix /logs QR SVG render, add live keying display + ESP32 speaker sound for remote backup key",
+  "webNotes": "เพิ่มเมนูสร้างใบโทรเลขเองในหน้าเจ้าหน้าที่ และตรวจเวอร์ชันหน้าเว็บแยกจาก Firmware",
+  "webVersion": "2026.12.30-web1",
+  "webCRC32": {
+    "remote.html": "685f775b",
+    "logs.html": "da037f21",
+    "wall.html": "eec25f45",
+    "slip.html": "a0a06bd4",
+    "officers.html": "43b43eef",
+    "wifi.html": "009aa18f",
+    "update.html": "dd0efb5d",
+    "qrcode.min.js": "1dd679bb"
+  }
+}
