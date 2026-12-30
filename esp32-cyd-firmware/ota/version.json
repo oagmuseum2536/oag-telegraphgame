@@ -1,16 +1,16 @@
 {
-  "version": "2026.12.02-key1",
-  "notes": "Fix /logs QR SVG render, add live keying display + ESP32 speaker sound for remote backup key",
-  "webNotes": "เพิ่มเมนูสร้างใบโทรเลขเองในหน้าเจ้าหน้าที่ และตรวจเวอร์ชันหน้าเว็บแยกจาก Firmware",
-  "webVersion": "2026.12.30-web1",
+  "version": "2026.12.30-key2",
+  "notes": "ILI9341 • รองรับการเคาะ 50 ตัวอักษร และชื่อเจ้าหน้าที่ 30 ตัวอักษร",
+  "webNotes": "ผู้ส่ง ผู้รับ และข้อความช่องละ 50 ตัวอักษร ชื่อเจ้าหน้าที่ 30 ตัวอักษร ทั้งสองโหมด • โหมดเล่นเกมต้องใช้ Firmware 2026.12.30-key2 ขึ้นไป",
+  "webVersion": "2026.12.30-web2",
   "webCRC32": {
-    "remote.html": "685f775b",
+    "remote.html": "4ae17b31",
     "logs.html": "da037f21",
-    "wall.html": "eec25f45",
-    "slip.html": "a0a06bd4",
-    "officers.html": "43b43eef",
+    "wall.html": "99510b46",
+    "slip.html": "6005930c",
+    "officers.html": "564847ff",
     "wifi.html": "009aa18f",
-    "update.html": "dd0efb5d",
+    "update.html": "8c6b4a33",
     "qrcode.min.js": "1dd679bb"
   }
 }

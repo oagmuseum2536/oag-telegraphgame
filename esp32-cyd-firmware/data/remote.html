@@ -32,6 +32,7 @@
       border-radius:14px; padding:16px; display:flex; flex-direction:column; gap:12px;
     }
     .name-row { display:grid; grid-template-columns:1fr; gap:12px; }
+    label[data-count]::after { content:attr(data-count); font-size:.8em; color:#bdc6d4; margin-left:6px; }
     label { display:block; font-size:14px; font-weight:700; color:var(--gold); margin-bottom:6px; }
     input {
       width:100%; padding:12px 13px; border-radius:10px; font-size:16px;
@@ -270,16 +271,16 @@
       <div class="name-row">
         <div>
           <label id="lblSender" for="sender">ชื่อผู้ส่ง</label>
-          <input id="sender" maxlength="18" placeholder="พิมพ์ชื่อผู้ส่ง..." />
+          <input id="sender" maxlength="50" placeholder="พิมพ์ชื่อผู้ส่ง..." />
         </div>
         <div>
           <label id="lblReceiver" for="receiver">ชื่อผู้รับ</label>
-          <input id="receiver" maxlength="18" placeholder="พิมพ์ชื่อผู้รับ..." />
+          <input id="receiver" maxlength="50" placeholder="พิมพ์ชื่อผู้รับ..." />
         </div>
       </div>
       <div>
         <label id="lblMessage" for="message">ข้อความโทรเลข</label>
-        <input id="message" maxlength="18" placeholder="พิมพ์ข้อความ หรือแตะคำแนะนำด้านล่าง..." />
+        <input id="message" maxlength="50" placeholder="พิมพ์ข้อความ หรือแตะคำแนะนำด้านล่าง..." />
         <div id="chips" class="chips"></div>
       </div>
       <div id="busyBox" class="busy-box">
@@ -552,7 +553,13 @@
       }, 220);
     }
 
+    function showCounts() {
+      for (const field of [elSender, elReceiver, elMsg]) {
+        field.labels[0].dataset.count = field.value.length + '/' + field.maxLength;
+      }
+    }
     function renderChips() {
+      showCounts();
       elChips.innerHTML = '';
       t('suggest').forEach(txt => {
         const b = document.createElement('button');
@@ -563,8 +570,8 @@
         elChips.appendChild(b);
       });
     }
-    elSender.oninput = syncDraftToBoard;
-    elReceiver.oninput = syncDraftToBoard;
+    elSender.oninput = () => { showCounts(); syncDraftToBoard(); };
+    elReceiver.oninput = elSender.oninput;
     elMsg.oninput = () => { renderChips(); syncDraftToBoard(); };
 
     function setStatus(msg, cls = '') {

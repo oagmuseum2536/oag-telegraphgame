@@ -33,6 +33,7 @@
       background:#10151e; color:#fff; color-scheme:dark; border:1px solid #515969;
       border-radius:8px; font:16px system-ui,sans-serif;
     }
+    label[data-count]::before { content:attr(data-count); float:right; font-size:12px; color:#cbd5e1; }
     #editor small { color:#cbd5e1; }
     #editor output { color:#f6d57c; }
     @media(max-width:370px) { #editor:not([hidden]) { grid-template-columns:minmax(0,1fr); } }
@@ -42,9 +43,9 @@
   <div class="card">
     <h2>พิพิธภัณฑ์อัยการไทย • กรมอัยการ</h2>
     <form id="editor" hidden>
-      <label>ผู้ส่ง<input name="sender" maxlength="18" placeholder="ไม่ระบุ"></label>
-      <label>ผู้รับ<input name="receiver" maxlength="18" placeholder="ไม่ระบุ"></label>
-      <label class="wide">ข้อความโทรเลข<input name="message" maxlength="18" required pattern=".*\S.*" placeholder="ไม่เกิน 18 ตัวอักษร"></label>
+      <label>ผู้ส่ง<input name="sender" maxlength="50" placeholder="ไม่ระบุ"></label>
+      <label>ผู้รับ<input name="receiver" maxlength="50" placeholder="ไม่ระบุ"></label>
+      <label class="wide">ข้อความโทรเลข<input name="message" maxlength="50" required pattern=".*\S.*" placeholder="ไม่เกิน 50 ตัวอักษร"></label>
       <label>วันที่<input name="day" type="number" min="1" max="31" required></label>
       <label>เดือน<select name="month"></select></label>
       <label>ปี พ.ศ.<input name="year" type="number" min="2325" max="9999" required></label>
@@ -53,7 +54,7 @@
       <label>ปีบนตรา (ร.ศ.)<input name="stamp" type="number" min="1" max="9999"></label>
       <small class="wide">ใบโทรเลขแสดงปี ร.ศ. และเวลาไทยโบราณ เว้นปีบนตราไว้เพื่อใช้ปีเดียวกับใบโทรเลข</small>
       <label>เลขที่ใบโทรเลข<input name="seq" type="number" min="1" max="9999" value="1" required></label>
-      <label>ชื่อเจ้าหน้าที่<input name="signature" list="names" maxlength="32" required pattern=".*\S.*" placeholder="เลือกหรือพิมพ์ชื่อ"></label>
+      <label>ชื่อเจ้าหน้าที่<input name="signature" list="names" maxlength="30" required pattern=".*\S.*" placeholder="ไม่เกิน 30 ตัวอักษร"></label>
       <datalist id="names"></datalist>
       <output class="wide" id="summary" aria-live="polite"></output>
       <button class="btn wide">ดูตัวอย่างใบโทรเลข</button>
@@ -160,10 +161,30 @@
       for (const ry of [265, 345, 425]) { ctx.beginPath(); ctx.moveTo(56, ry); ctx.lineTo(904, ry); ctx.stroke(); }
 
       ctx.fillStyle = '#1e160d'; ctx.font = `bold 64px ${FONT}`;
-      fillCentered(data.message, 480, 326, 830);
+      // Keep Thai combining marks with their base when splitting long messages.
+      const lines = [data.message];
+      if (ctx.measureText(data.message).width > 830) {
+        const units = typeof Intl.Segmenter === 'function'
+          ? Array.from(new Intl.Segmenter('th').segment(data.message), part => part.segment)
+          : data.message.match(/.[\u0e31\u0e34-\u0e3a\u0e47-\u0e4e]*/gu) || [];
+        if (units.length > 1) {
+          const mid = Math.ceil(units.length / 2);
+          lines.splice(0, 1, units.slice(0, mid).join(''), units.slice(mid).join(''));
+          ctx.font = `bold 48px ${FONT}`;
+        }
+      }
+      lines.forEach((line, i) => fillCentered(line, 480, lines.length === 1 ? 300 : 258 + i * 57, 830));
 
-      ctx.font = '20px ui-monospace, Consolas, monospace'; ctx.fillStyle = '#473620';
-      fillCentered(data.morse.slice(0, 48), 480, 424, 830);
+      // Break Morse only between letters. Leave room for the stamp at right.
+      const rows = [''];
+      for (const code of data.morse.split(' ')) {
+        const last = rows.length - 1;
+        if (rows[last].length + code.length >= 80) rows.push(code);
+        else rows[last] += (rows[last] ? ' ' : '') + code;
+      }
+      ctx.fillStyle = '#473620';
+      ctx.font = (rows.length > 1 ? '16px' : '20px') + ' ui-monospace, Consolas, monospace';
+      rows.forEach((row, i) => fillCentered(row, 460, 381 + (i - (rows.length - 1) / 2) * 19, 760));
 
       ctx.textAlign = 'left'; ctx.font = `bold 22px ${FONT}`; ctx.fillStyle = '#332515';
       ctx.fillText(isEn ? 'Souvenir Telegram • Thai Prosecution Museum' : 'ใบโทรเลขที่ระลึก • พิพิธภัณฑ์อัยการไทย', 52, 526);
@@ -219,7 +240,13 @@
       f.year.value = now.getFullYear() + 543;
       f.clock.value = now.toTimeString().slice(0, 5);
 
+      function showCounts() {
+        for (const field of [f.sender, f.receiver, f.message, f.signature]) {
+          field.labels[0].dataset.count = field.value.length + '/' + field.maxLength;
+        }
+      }
       function update() {
+        showCounts();
         preview.hidden = download.hidden = true;
         f.day.setCustomValidity('');
         f.summary.value = '';
@@ -256,6 +283,7 @@
       function setNames(names, selected) {
         document.getElementById('names').replaceChildren(...names.map(name => new Option(name, name)));
         if (!f.signature.value) f.signature.value = names[selected] || names[0];
+        showCounts();
       }
       if (local) setNames(OFFICERS, 0);
       else fetch('/api/officers').then(response => response.json()).then(data => {

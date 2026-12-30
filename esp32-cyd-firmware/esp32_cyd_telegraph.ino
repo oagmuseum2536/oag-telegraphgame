@@ -117,7 +117,7 @@ struct SymbolStep {
   String glyph;
   String code;
 };
-SymbolStep steps[32];
+SymbolStep steps[MAX_FIELD_CHARS];
 int stepCount = 0;
 int curStepIdx = 0;
 int curSymIdx = 0;
@@ -489,6 +489,23 @@ void saveBackupLog(const SlipRecord& rec) {
   }
 }
 
+// Match HTML maxlength, counting supplementary characters as two UTF-16 units.
+String limitField(const String& text, int remaining) {
+  for (size_t i = 0; i < text.length(); ++i) {
+    uint8_t c = text[i];
+    if ((c & 0xc0) == 0x80) continue;
+    remaining -= c >= 0xf0 ? 2 : 1;
+    if (remaining < 0) return text.substring(0, i);
+  }
+  return text;
+}
+
+String readGameField(const char* name) {
+  String text = webServer.arg(name);
+  text.trim();
+  return limitField(text, MAX_FIELD_CHARS);
+}
+
 void parseOfficerList(const String& raw) {
   officerCount = 0;
   int start = 0;
@@ -496,7 +513,7 @@ void parseOfficerList(const String& raw) {
     int sep = raw.indexOf('|', start);
     String item = (sep < 0) ? raw.substring(start) : raw.substring(start, sep);
     item.trim();
-    if (item.length() > 0) officerNames[officerCount++] = item;
+    if (item.length() > 0) officerNames[officerCount++] = limitField(item, MAX_OFFICER_CHARS);
     if (sep < 0) break;
     start = sep + 1;
   }
@@ -794,7 +811,7 @@ void buildSequence(const String& msg) {
   stepCount = 0;
   currentMorseRaw = "";
   size_t i = 0;
-  while (i < msg.length() && stepCount < 32) {
+  while (i < msg.length() && stepCount < MAX_FIELD_CHARS) {
     unsigned char c = (unsigned char)msg[i];
     size_t len = 1;
     if ((c & 0xE0) == 0xC0) len = 2;
@@ -820,6 +837,18 @@ void buildSequence(const String& msg) {
 // ============================================================================
 // UI RENDERING (เมนูใช้ TH Sarabun New Bold / ใบโทรเลขใช้ pspimpdeedIISM + SOV_300)
 // ============================================================================
+// Only shorten the TFT preview. Keep the complete values in logs and QR.
+String fitPreview(String text, int width) {
+  if (tft.textWidth(text) <= width) return text;
+  int available = width - tft.textWidth("...");
+  while (text.length() && tft.textWidth(text) > available) {
+    size_t i = text.length() - 1;
+    while (i && (text[i] & 0xc0) == 0x80) --i;
+    text.remove(i);
+  }
+  return text + "...";
+}
+
 void drawTopBar() {
   int y, mo, d, h, mi;
   time_t ep;
@@ -985,7 +1014,7 @@ void drawFormFieldsOnly() {
 
     if (hasVal) {
       tft.setTextColor(TFT_WHITE, bg);
-      tft.drawString(fields[i], 86, y + 18);
+      tft.drawString(fitPreview(fields[i], 216), 86, y + 18);
     } else {
       tft.setTextColor(0x7BEF, bg);
       tft.drawString(placeholders[i], 86, y + 18);
@@ -1030,7 +1059,7 @@ void drawKeyingScreen() {
   tft.setTextColor(COL_GOLD, COL_CARD);
   String fromDisp = fields[FIELD_SENDER].length() ? fields[FIELD_SENDER] : "ไม่ระบุ";
   String toDisp = fields[FIELD_RECEIVER].length() ? fields[FIELD_RECEIVER] : "ไม่ระบุ";
-  tft.drawString("จาก: " + fromDisp + "  ถึง: " + toDisp, 160, 36);
+  tft.drawString(fitPreview("จาก: " + fromDisp, 148) + "  " + fitPreview("ถึง: " + toDisp, 148), 160, 36);
 
   tft.drawRect(8, 50, 304, 6, 0x3186);
   int pct = (stepCount > 0) ? (curStepIdx * 302) / stepCount : 0;
@@ -1168,21 +1197,23 @@ void drawSlipScreen(bool createNewRecord, bool autoReplay) {
   tft.drawString(lastSlip.dateStr + " | " + lastSlip.fullTime, 13, 53);
 
   tft.drawRect(12, 62, 296, 18, COL_PAPER_EDGE);
-  tft.drawString("ผู้ส่ง: " + lastSlip.sender, 16, 71);
-  tft.drawString("ผู้รับ: " + lastSlip.receiver, 164, 71);
+  tft.drawString(fitPreview("ผู้ส่ง: " + lastSlip.sender, 140), 16, 71);
+  tft.drawString(fitPreview("ผู้รับ: " + lastSlip.receiver, 140), 164, 71);
 
   // ข้อความหลักกลางใบ (ฟอนต์พิมพ์ดีดใหญ่)
   selectFont(FONT_SLIP_BIG);
   tft.setTextDatum(MC_DATUM);
   tft.setTextColor(COL_INK, COL_PAPER);
-  tft.drawString(lastSlip.message, 160, 104);
+  if (tft.textWidth(lastSlip.message) > 288) selectFont(FONT_SLIP);
+  tft.drawString(fitPreview(lastSlip.message, 288), 160, 104);
   tft.drawFastHLine(12, 126, 296, COL_PAPER_EDGE);
 
   // ลายเซ็นหมึกดำ SOV_300 จากรายชื่อเจ้าหน้าที่ (เวียนหรือล็อกคนเดียวตามตั้งค่า /officers)
   selectFont(FONT_SIGN);
   tft.setTextDatum(MC_DATUM);
   tft.setTextColor(0x0841, COL_PAPER);
-  tft.drawString(lastSlip.officerName, 178, 158);
+  if (tft.textWidth(lastSlip.officerName) > 116) selectFont(FONT_SLIP);
+  tft.drawString(fitPreview(lastSlip.officerName, 116), 178, 158);
   tft.drawFastHLine(126, 178, 104, COL_PAPER_EDGE);
 
   selectFont(FONT_SLIP);
@@ -1236,8 +1267,9 @@ void drawQrScreen() {
   while (ver < 20 && len > (int)QR_CAP_LOW[ver]) ver++;
 
   QRCode qrcode;
-  uint8_t* qrData = (uint8_t*)malloc(qrcode_getBufferSize(ver));
-  if (!qrData) {
+  uint8_t* qrData = len <= QR_CAP_LOW[ver] ? (uint8_t*)malloc(qrcode_getBufferSize(ver)) : nullptr;
+  if (!qrData || qrcode_initText(&qrcode, qrData, ver, ECC_LOW, lastSlip.qrUrl.c_str()) < 0) {
+    free(qrData);
     selectFont(FONT_UI);
     tft.setTextDatum(MC_DATUM);
     tft.setTextColor(TFT_RED, COL_BG);
@@ -1245,7 +1277,6 @@ void drawQrScreen() {
     return;
   }
 
-  qrcode_initText(&qrcode, qrData, ver, ECC_LOW, lastSlip.qrUrl.c_str());
 
   // ฝั่งซ้าย 75% (พื้นที่ 240x240) — เว้นขอบขาว Quiet Zone ให้กว้างพอเพื่อให้กล้องมือถือสแกนติดทันที
   int maxBox = 236;
@@ -1731,9 +1762,9 @@ void setupWebRemote() {
       webServer.send(200, "application/json", "{\"ok\":false,\"busy\":true}");
       return;
     }
-    fields[FIELD_SENDER]   = webServer.arg("sender");   fields[FIELD_SENDER].trim();
-    fields[FIELD_RECEIVER] = webServer.arg("receiver"); fields[FIELD_RECEIVER].trim();
-    fields[FIELD_MESSAGE]  = webServer.arg("message");  fields[FIELD_MESSAGE].trim();
+    fields[FIELD_SENDER] = readGameField("sender");
+    fields[FIELD_RECEIVER] = readGameField("receiver");
+    fields[FIELD_MESSAGE] = readGameField("message");
     if (webServer.hasArg("lang")) {
       currentLang = (webServer.arg("lang") == "en") ? "en" : "th";
     }
@@ -1753,9 +1784,9 @@ void setupWebRemote() {
       webServer.send(409, "application/json", "{\"ok\":false,\"busy\":true,\"error\":\"รอคิวก่อนหน้าส่งเสร็จก่อนครับ\"}");
       return;
     }
-    String s = webServer.arg("sender");   s.trim();
-    String r = webServer.arg("receiver"); r.trim();
-    String m = webServer.arg("message");  m.trim();
+    String s = readGameField("sender");
+    String r = readGameField("receiver");
+    String m = readGameField("message");
     if (webServer.hasArg("lang")) {
       currentLang = (webServer.arg("lang") == "en") ? "en" : "th";
     }

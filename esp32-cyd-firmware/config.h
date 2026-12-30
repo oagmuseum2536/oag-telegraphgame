@@ -39,7 +39,7 @@
   #define QR_BASE_URL      "https://oagmuseum2536.github.io/oag-telegraphgame/web-simulator-320x240/"
 #endif
 #ifndef FW_VERSION
-  #define FW_VERSION       "2026.12.02-key1"
+  #define FW_VERSION       "2026.12.30-key2"
 #endif
 #ifndef GITHUB_RAW_BASE
   #define GITHUB_RAW_BASE  "https://raw.githubusercontent.com/oagmuseum2536/oag-telegraphgame/main/esp32-cyd-firmware"
@@ -75,4 +75,5 @@
 #define TONE_FREQ_HZ       700  // ความถี่มาตรฐาน CW Radio Telegraph (600-750Hz, นิยม 700Hz)
 #define DEFAULT_SPEAKER_VOL 60  // ระดับเสียงลำโพงเริ่มต้น 0-100% (ปรับเพิ่ม/ลดได้จากรีโมท)
 #define MORSE_UNIT_MS      80   // จังหวะมาตรฐาน ITU 1:3:1:3 (~15 WPM: จุด 80ms, ขีด 240ms)
-#define MAX_FIELD_CHARS    18   // จำกัดความยาวอักขระแต่ละช่อง (ตรงกับตัวจำลอง)
+#define MAX_FIELD_CHARS    50
+#define MAX_OFFICER_CHARS  30

@@ -476,6 +476,9 @@
       border-radius: 2px;
     }
 
+    .slip-parties > span, .route-pill > span, .slip-code {
+      min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis;
+    }
     .slip-msg {
       text-align: center;
       font-size: 17px;
@@ -1176,8 +1179,8 @@
 
       ctx.fillStyle = '#231a10';
       ctx.font = `bold 27px ${FONT}`;
-      ctx.fillText((isEn ? 'FROM: ' : 'ผู้ส่ง: ') + data.sender, 68, 185);
-      ctx.fillText((isEn ? 'TO: ' : 'ผู้รับ: ') + data.receiver, c.width / 2 + 12, 185);
+      ctx.fillText((isEn ? 'FROM: ' : 'ผู้ส่ง: ') + data.sender, 68, 185, 405);
+      ctx.fillText((isEn ? 'TO: ' : 'ผู้รับ: ') + data.receiver, c.width / 2 + 12, 185, 405);
 
       // Classic horizontal telegraph ruled lines in message area
       ctx.strokeStyle = 'rgba(43, 33, 20, 0.25)';
@@ -1192,12 +1195,30 @@
       // Main Message
       ctx.fillStyle = '#1e160d';
       ctx.font = `bold 64px ${FONT}`;
-      fillCentered(data.message, c.width / 2, 326, c.width - 130);
+      // Keep Thai combining marks with their base when splitting long messages.
+      const lines = [data.message];
+      if (ctx.measureText(data.message).width > 830) {
+        const units = typeof Intl.Segmenter === 'function'
+          ? Array.from(new Intl.Segmenter('th').segment(data.message), part => part.segment)
+          : data.message.match(/.[\u0e31\u0e34-\u0e3a\u0e47-\u0e4e]*/gu) || [];
+        if (units.length > 1) {
+          const mid = Math.ceil(units.length / 2);
+          lines.splice(0, 1, units.slice(0, mid).join(''), units.slice(mid).join(''));
+          ctx.font = `bold 48px ${FONT}`;
+        }
+      }
+      lines.forEach((line, i) => fillCentered(line, 480, lines.length === 1 ? 300 : 258 + i * 57, 830));
 
-      // Morse Code line
-      ctx.font = '20px ui-monospace, Consolas, monospace';
+      // Break Morse only between letters. Leave room for the stamp at right.
+      const rows = [''];
+      for (const code of data.morse.split(' ')) {
+        const last = rows.length - 1;
+        if (rows[last].length + code.length >= 80) rows.push(code);
+        else rows[last] += (rows[last] ? ' ' : '') + code;
+      }
       ctx.fillStyle = '#473620';
-      fillCentered(data.morse.slice(0, 48), c.width / 2, 424, c.width - 130);
+      ctx.font = (rows.length > 1 ? '16px' : '20px') + ' ui-monospace, Consolas, monospace';
+      rows.forEach((row, i) => fillCentered(row, 460, 381 + (i - (rows.length - 1) / 2) * 19, 760));
 
       // Bottom-left footer: ใบโทรเลขที่ระลึก • พิพิธภัณฑ์อัยการไทย
       ctx.textAlign = 'left';
@@ -1423,7 +1444,7 @@
         const r = document.createElement('div'); r.className = 'kb-row';
         for (const ch of row) {
           const b = document.createElement('button'); b.className = 'kb-key'; b.textContent = ch;
-          b.onclick = () => { if (fields[activeField].length < 18) { fields[activeField] += ch; refreshForm(); } };
+          b.onclick = () => { if (fields[activeField].length < 50) { fields[activeField] += ch; refreshForm(); } };
           r.appendChild(b);
         }
         touchKb.appendChild(r);
@@ -1450,7 +1471,7 @@
         if (e.key === 'Backspace') { const a = Array.from(fields[activeField]); a.pop(); fields[activeField] = a.join(''); refreshForm(); }
         else if (e.key === 'Enter') startKeying();
         else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey) {
-          if (fields[activeField].length < 18) { fields[activeField] += e.key; refreshForm(); }
+          if (fields[activeField].length < 50) { fields[activeField] += e.key; refreshForm(); }
         }
       }
     });
@@ -1622,6 +1643,7 @@
       document.getElementById('slipEra').textContent = `${era.dateStr} • เวลา ${era.fullTime}`;
       document.getElementById('rSender').textContent = lastSlipData.sender;
       document.getElementById('rReceiver').textContent = lastSlipData.receiver;
+      document.getElementById('rMessage').style.fontSize = lastSlipData.message.length > 25 ? '11px' : '';
       document.getElementById('rMessage').textContent = lastSlipData.message;
       document.getElementById('rMorse').textContent = morseStr;
       document.getElementById('rStampRs').textContent = era.rsText;
@@ -1638,15 +1660,15 @@
       if (!lastSlipData) return;
       const baseUrl = window.location.protocol.startsWith('http')
         ? (window.location.origin + window.location.pathname)
-        : 'http://192.168.4.1/'; // ESP32 CYD Wi-Fi AP default URL
+        : 'http://192.168.4.1/slip';
 
+      // Use the board's compact format. The viewer reconstructs Morse from the message.
+      const packed = ['', '', lastSlipData.sender, lastSlipData.receiver, lastSlipData.message,
+        lastSlipData.officerName, ''].map(value => value.replace(/\|/g, ' ')).join('|');
       const q = new URLSearchParams({
-        slip: '1',
+        b: btoa(String.fromCharCode(...new TextEncoder().encode(packed)))
+          .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''),
         no: lastSlipData.serial,
-        from: lastSlipData.sender,
-        to: lastSlipData.receiver,
-        msg: lastSlipData.message,
-        morse: lastSlipData.morse,
         date: lastSlipData.dateStr,
         time: lastSlipData.fullTime,
         rs: lastSlipData.rsText,

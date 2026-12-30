@@ -44,6 +44,12 @@
       border:1.5px solid #7a6345; padding:10px 16px; margin-top:8px;
       font-size:clamp(18px, 2vw, 28px); font-weight:700; background:rgba(255,255,255,.16);
     }
+    .slip-meta > div, .sig-name { overflow-wrap:anywhere; min-width:0; }
+    .sig-name { max-width:24vw; }
+    .morse-row.long { gap:3px; }
+    .long .m-dot { width:5px; height:5px; }
+    .long .m-dash { width:12px; height:5px; }
+    .long .m-gap { width:6px; }
     .slip-body { flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; gap:14px; padding:8px 0; }
     .slip-msg {
       font-size:clamp(34px, 5.2vw, 76px); font-weight:700; line-height:1.15;
@@ -220,6 +226,10 @@
       document.getElementById('wReceiver').textContent = (isEn ? 'TO: ' : 'ผู้รับ: ') + (d.slipReceiver || '-');
       document.getElementById('wMsg').textContent = d.slipMessage || (isEn ? 'Waiting for Telegram...' : 'พร้อมรับสัญญาณโทรเลข');
       document.getElementById('wSig').textContent = d.slipOfficer || 'ดอม';
+      for (const id of ['wSender', 'wReceiver', 'wSig', 'wMsg']) {
+        const field = document.getElementById(id);
+        field.style.fontSize = field.textContent.length > 18 ? (id === 'wMsg' ? '3vw' : '1.5vw') : '';
+      }
       document.getElementById('wSigLbl').textContent = isEn ? 'Telegraph Officer' : 'เจ้าหน้าที่รับส่งโทรเลข';
       document.getElementById('wFoot').textContent = isEn ? 'Souvenir Telegram • Thai Prosecution Museum' : 'ใบโทรเลขที่ระลึก • พิพิธภัณฑ์อัยการไทย';
       document.getElementById('wSt1').textContent = isEn ? 'OAG MUSEUM' : 'พิพิธภัณฑ์อัยการไทย';
@@ -238,6 +248,7 @@
     async function playMorseVisual(morseStr) {
       const myTok = ++playToken;
       stopTone();
+      wMorse.classList.toggle('long', morseStr.length > 100);
       wMorse.innerHTML = '';
       const els = [];
       for (const ch of morseStr.trim()) {
