@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>ใบโทรเลขที่ระลึก • พิพิธภัณฑ์อัยการไทย</title>
   <style>
-    @font-face { font-family:"pspimpdeedIISM"; src:url("/pspimpdeedIISM.ttf") format("truetype"); font-display:swap; }
-    @font-face { font-family:"SOV_300"; src:url("/SOV_300.ttf") format("truetype"); font-display:swap; }
+    @font-face { font-family:"pspimpdeedIISM"; src:url("pspimpdeedIISM.ttf") format("truetype"); font-display:swap; }
+    @font-face { font-family:"SOV_300"; src:url("SOV_300.ttf") format("truetype"); font-display:swap; }
     * { box-sizing:border-box; }
     body {
       margin:0; min-height:100vh; background:#14161b; color:#f3f4f6;
@@ -22,13 +22,44 @@
       border-radius:12px; padding:12px 24px; font-size:16px; font-weight:800; cursor:pointer;
     }
     a.back { color:#9ca3af; font-size:13px; text-decoration:none; }
+    #editor:not([hidden]) {
+      display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px;
+      width:100%; padding:16px; background:#202531; border-radius:16px;
+      text-align:left; font:15px/1.5 system-ui,sans-serif;
+    }
+    #editor .wide { grid-column:1/-1; }
+    input, select {
+      display:block; width:100%; min-width:0; margin-top:4px; padding:9px;
+      background:#10151e; color:#fff; color-scheme:dark; border:1px solid #515969;
+      border-radius:8px; font:16px system-ui,sans-serif;
+    }
+    #editor small { color:#cbd5e1; }
+    #editor output { color:#f6d57c; }
+    @media(max-width:370px) { #editor:not([hidden]) { grid-template-columns:minmax(0,1fr); } }
   </style>
 </head>
 <body>
   <div class="card">
     <h2>พิพิธภัณฑ์อัยการไทย • กรมอัยการ</h2>
-    <img id="slipImg" alt="ใบโทรเลขที่ระลึก" />
-    <button id="btnDl" class="btn">💾 บันทึกรูปใบโทรเลข (PNG)</button>
+    <form id="editor" hidden>
+      <label>ผู้ส่ง<input name="sender" maxlength="18" placeholder="ไม่ระบุ"></label>
+      <label>ผู้รับ<input name="receiver" maxlength="18" placeholder="ไม่ระบุ"></label>
+      <label class="wide">ข้อความโทรเลข<input name="message" maxlength="18" required pattern=".*\S.*" placeholder="ไม่เกิน 18 ตัวอักษร"></label>
+      <label>วันที่<input name="day" type="number" min="1" max="31" required></label>
+      <label>เดือน<select name="month"></select></label>
+      <label>ปี พ.ศ.<input name="year" type="number" min="2325" max="9999" required></label>
+      <label>เวลา<input name="clock" type="time" required></label>
+      <label>วันในสัปดาห์<select name="weekday"><option value="">ตามวันที่</option></select></label>
+      <label>ปีบนตรา (ร.ศ.)<input name="stamp" type="number" min="1" max="9999"></label>
+      <small class="wide">ใบโทรเลขแสดงปี ร.ศ. และเวลาไทยโบราณ เว้นปีบนตราไว้เพื่อใช้ปีเดียวกับใบโทรเลข</small>
+      <label>เลขที่ใบโทรเลข<input name="seq" type="number" min="1" max="9999" value="1" required></label>
+      <label>ชื่อเจ้าหน้าที่<input name="signature" list="names" maxlength="32" required pattern=".*\S.*" placeholder="เลือกหรือพิมพ์ชื่อ"></label>
+      <datalist id="names"></datalist>
+      <output class="wide" id="summary" aria-live="polite"></output>
+      <button class="btn wide">ดูตัวอย่างใบโทรเลข</button>
+    </form>
+    <img id="slipImg" hidden alt="ใบโทรเลขที่ระลึก" />
+    <button id="btnDl" hidden class="btn">💾 บันทึกรูปใบโทรเลข (PNG)</button>
     <a class="back" href="/">← กลับหน้าพิมพ์ข้อความ</a>
   </div>
   <script>
@@ -53,12 +84,12 @@
       '่':'..-','้':'...-','๊':'--...','๋':'.-.-.','์':'--..-'
     };
 
-    function getThaiEra(dateObj) {
+    function getThaiEra(dateObj, weekday) {
       const now = dateObj || new Date();
       const h = now.getHours(), m = now.getMinutes();
       const adYear = now.getFullYear(), rsYear = adYear - 1781;
       const zodiac = THAI_ZODIAC[((adYear - 4) % 12 + 12) % 12];
-      const dateStr = `วัน${THAI_DAYS[now.getDay()]}ที่ ${toThaiNum(now.getDate())} ${THAI_MONTHS[now.getMonth()]} ร.ศ. ${toThaiNum(rsYear)} ปี${zodiac}`;
+      const dateStr = `วัน${weekday || THAI_DAYS[now.getDay()]}ที่ ${toThaiNum(now.getDate())} ${THAI_MONTHS[now.getMonth()]} ร.ศ. ${toThaiNum(rsYear)} ปี${zodiac}`;
       const minText = m === 0 ? '' : ` ${toThaiNum(m)} นาที`;
       let timeText = '', yamText = '';
       if (h === 6 && m === 0) timeText = 'ย่ำรุ่ง';
@@ -117,13 +148,13 @@
       ctx.beginPath(); ctx.moveTo(50, 98); ctx.lineTo(910, 98); ctx.stroke();
 
       ctx.textAlign = 'left'; ctx.font = `bold 21px ${FONT}`; ctx.fillStyle = '#332515';
-      ctx.fillText(isEn ? `${data.dateStr}  |  ${data.fullTime}` : `${data.dateStr}  |  เวลา ${data.fullTime}`, 52, 134);
+      ctx.fillText(isEn ? `${data.dateStr}  |  ${data.fullTime}` : `${data.dateStr}  |  เวลา ${data.fullTime}`, 52, 134, 856);
 
       ctx.fillStyle = 'rgba(43,33,20,0.08)'; ctx.fillRect(50, 152, 860, 48);
       ctx.strokeStyle = 'rgba(43,33,20,0.35)'; ctx.lineWidth = 1.2; ctx.strokeRect(50, 152, 860, 48);
       ctx.fillStyle = '#231a10'; ctx.font = `bold 24px ${FONT}`;
-      ctx.fillText((isEn ? 'FROM: ' : 'ผู้ส่ง: ') + data.sender, 68, 185);
-      ctx.fillText((isEn ? 'TO: ' : 'ผู้รับ: ') + data.receiver, 492, 185);
+      ctx.fillText((isEn ? 'FROM: ' : 'ผู้ส่ง: ') + data.sender, 68, 185, 405);
+      ctx.fillText((isEn ? 'TO: ' : 'ผู้รับ: ') + data.receiver, 492, 185, 405);
 
       ctx.strokeStyle = 'rgba(59,44,25,0.22)'; ctx.lineWidth = 1;
       for (const ry of [265, 345, 425]) { ctx.beginPath(); ctx.moveTo(56, ry); ctx.lineTo(904, ry); ctx.stroke(); }
@@ -168,8 +199,73 @@
       return c;
     }
 
-    (async () => {
-      const p = new URLSearchParams(window.location.search);
+    const preview = document.getElementById('slipImg');
+    const download = document.getElementById('btnDl');
+    const OFFICERS = ['ดอม', 'นิช', 'ป่าน', 'ติ๊ก'];
+
+    function setupEditor() {
+      const form = document.getElementById('editor');
+      const f = form.elements;
+      const back = document.querySelector('.back');
+      const local = location.protocol === 'file:';
+      back.href = local ? 'officers.html' : '/officers';
+      back.textContent = '← กลับเมนูเจ้าหน้าที่';
+      document.title = document.querySelector('h2').textContent = 'สร้างใบโทรเลขเอง';
+      THAI_MONTHS.forEach((month, i) => f.month.add(new Option(month, i)));
+      THAI_DAYS.forEach(day => f.weekday.add(new Option('วัน' + day, day)));
+      const now = new Date();
+      f.day.value = now.getDate();
+      f.month.value = now.getMonth();
+      f.year.value = now.getFullYear() + 543;
+      f.clock.value = now.toTimeString().slice(0, 5);
+
+      function update() {
+        preview.hidden = download.hidden = true;
+        f.day.setCustomValidity('');
+        f.summary.value = '';
+        f.stamp.placeholder = '';
+        if (![f.year, f.month, f.day, f.clock].every(el => el.validity.valid)) return;
+        const [h, m] = f.clock.value.split(':').map(Number);
+        const dt = new Date(Number(f.year.value) - 543, Number(f.month.value), Number(f.day.value), h, m);
+        if (dt.getMonth() !== Number(f.month.value)) {
+          f.summary.value = 'ไม่มีวันที่นี้ในเดือนและปีที่เลือก';
+          f.day.setCustomValidity(f.summary.value);
+          return;
+        }
+        const era = getThaiEra(dt, f.weekday.value);
+        f.stamp.placeholder = String(era.rsYear);
+        f.summary.value = era.dateStr + ' • ' + era.fullTime;
+        return { dt, era };
+      }
+      form.oninput = update;
+      form.onsubmit = event => {
+        event.preventDefault();
+        const date = update();
+        if (!date || !form.reportValidity()) return;
+        const params = new URLSearchParams({
+          f: f.sender.value.trim(), t: f.receiver.value.trim(), m: f.message.value.trim(),
+          sig: f.signature.value.trim(), n: f.seq.value,
+          rs: f.stamp.value ? 'ร.ศ. ' + toThaiNum(Number(f.stamp.value)) : date.era.rsText
+        });
+        showSlip(params, date.dt, date.era);
+        download.scrollIntoView({block:'nearest'});
+      };
+      form.hidden = false;
+      update();
+
+      function setNames(names, selected) {
+        document.getElementById('names').replaceChildren(...names.map(name => new Option(name, name)));
+        if (!f.signature.value) f.signature.value = names[selected] || names[0];
+      }
+      if (local) setNames(OFFICERS, 0);
+      else fetch('/api/officers').then(response => response.json()).then(data => {
+        if (Array.isArray(data.list) && data.list.length) {
+          setNames(data.list, data.mode === 'lock' ? data.lockIdx : 0);
+        } else setNames(OFFICERS, 0);
+      }).catch(() => setNames(OFFICERS, 0));
+    }
+
+    function showSlip(p, customDate, customEra) {
       if (p.has('b')) {
         try {
           let b64 = (p.get('b') || '').replace(/-/g, '+').replace(/_/g, '/');
@@ -189,8 +285,8 @@
       }
       const lang = (p.get('lang') === 'en') ? 'en' : 'th';
       const ts = parseInt(p.get('ts') || '0', 10);
-      const dt = ts > 0 ? new Date(ts * 1000) : new Date();
-      const era = getThaiEra(dt);
+      const dt = customDate || (ts > 0 ? new Date(ts * 1000) : new Date());
+      const era = customEra || getThaiEra(dt);
       const msg = p.get('m') || p.get('msg') || '';
       const seq = parseInt(p.get('n') || '1', 10);
       const enMonths = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
@@ -200,7 +296,6 @@
         ? `NO. ${String(seq).padStart(4,'0')}/${String(era.rsYear).padStart(4,'0')}`
         : `เลขที่ ${toThaiNum(String(seq).padStart(4,'0'))}/${toThaiNum(String(era.rsYear).padStart(4,'0'))}`);
       const morse = p.get('morse') || Array.from(msg.trim()).map(ch => MORSE_MAP[ch.toUpperCase()]).filter(Boolean).map(c => c.replace(/\./g,'•').replace(/-/g,'—')).join(' ');
-      const OFFICERS = ['ดอม', 'นิช', 'ป่าน', 'ติ๊ก'];
       const offIdx = p.has('off') ? parseInt(p.get('off') || '0', 10) : (Math.max(1, seq) - 1) % 4;
       const sigOverride = (p.get('sig') || '').trim();
       const officerName = sigOverride || OFFICERS[((offIdx % 4) + 4) % 4];
@@ -219,6 +314,16 @@
       if (lang === 'en') {
         document.getElementById('btnDl').textContent = '💾 Save Souvenir Telegram (PNG)';
       }
+      preview.src = renderSlip(data).toDataURL('image/png');
+      preview.hidden = download.hidden = false;
+      download.onclick = () => {
+        const a = document.createElement('a');
+        a.download = `telegraph-oag-${Date.now()}.png`;
+        a.href = preview.src; a.click();
+      };
+    }
+
+    (async () => {
       if (document.fonts) {
         try {
           await Promise.all([
@@ -228,13 +333,9 @@
           await document.fonts.ready;
         } catch (_) {}
       }
-      const url = renderSlip(data).toDataURL('image/png');
-      document.getElementById('slipImg').src = url;
-      document.getElementById('btnDl').onclick = () => {
-        const a = document.createElement('a');
-        a.download = `telegraph-oag-${Date.now()}.png`;
-        a.href = url; a.click();
-      };
+      const p = new URLSearchParams(location.search);
+      if (p.get('create') === '1') setupEditor();
+      else showSlip(p);
     })();
   </script>
 </body>

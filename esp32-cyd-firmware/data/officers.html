@@ -62,6 +62,7 @@
       font-weight:800; cursor:pointer; color:#111;
       background:linear-gradient(135deg, #ecc962, #b88b1e);
     }
+    a.btn-main { display:block; text-align:center; text-decoration:none; }
     .status {
       text-align:center; font-size:13px; padding:10px; border-radius:10px;
       background:#111622; color:#cbd5e1; border:1px solid rgba(255,255,255,.08);
@@ -76,6 +77,10 @@
     <div class="hdr">
       <h1>จัดการเจ้าหน้าที่รับส่งโทรเลข</h1>
       <p>ใช้แสดงเป็นลายเซ็นฟอนต์ SOV_300 บนใบโทรเลข</p>
+    </div>
+
+    <div class="card">
+      <a class="btn-main" id="createSlip" href="/slip?create=1">สร้างใบโทรเลขเอง</a>
     </div>
 
     <div class="card">
@@ -156,6 +161,7 @@
       });
     }
 
+    if (location.protocol === 'file:') document.getElementById('createSlip').href = 'slip.html?create=1';
     btnRotate.onclick = () => { mode = 'rotate'; render(); };
     btnLock.onclick = () => { mode = 'lock'; render(); };
 
